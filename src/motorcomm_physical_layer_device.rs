@@ -148,12 +148,14 @@ pub(crate) const SYNCHRONOUS_ETHERNET_CLOCK_OUTPUT_ENABLE: u16 = 1 << 6;
 /// autonegotiation has not completed. After autonegotiation the speed and duplex are the highest
 /// ability the advertisement and the link partner's abilities share, 1000BASE-T first; a
 /// 100BASE-T4 partner reads as 100 Mbit/s half duplex. With autonegotiation off they are the
-/// forced bits of the control register.
+/// forced bits of the control register. The 1000BASE-T registers count only when
+/// [`reports_1000base_t`] holds; otherwise both read as zero, as in `ukphy_status`.
 pub(crate) const fn link_from_registers(
     basic_mode_status: u16,
     basic_mode_control: u16,
     autonegotiation_advertisement: u16,
     link_partner_abilities: u16,
+    extended_status: u16,
     control_1000base_t: u16,
     status_1000base_t: u16,
 ) -> Option<Link> {
@@ -180,6 +182,12 @@ pub(crate) const fn link_from_registers(
         return None;
     }
     let common = autonegotiation_advertisement & link_partner_abilities;
+    let (control_1000base_t, status_1000base_t) =
+        if reports_1000base_t(basic_mode_status, extended_status) {
+            (control_1000base_t, status_1000base_t)
+        } else {
+            (0, 0)
+        };
     let (speed, full_duplex) = if control_1000base_t
         & management_data_io::CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX
         != 0
@@ -214,6 +222,29 @@ pub(crate) const fn link_from_registers(
     };
     Some(Link { speed, full_duplex })
 }
+
+/// **Does the physical layer device have the 1000BASE-T registers?** Registers 9 and 10 exist
+/// only on a device whose status register has the extended status bit and whose extended status
+/// register (15) reports 1000BASE-T at either duplex. OpenBSD's `ukphy_status` reads them only
+/// then (`MIIF_HAVE_GTCR`, set in `mii_phy_add_media` from `MII_EXTSR`). On a 10/100 device they do
+/// not exist, and what such a device returns for them could otherwise decode as 1000 Mbit/s.
+pub(crate) const fn reports_1000base_t(basic_mode_status: u16, extended_status: u16) -> bool {
+    basic_mode_status & management_data_io::BASIC_MODE_STATUS_EXTENDED_STATUS != 0
+        && extended_status
+            & (management_data_io::EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
+                | management_data_io::EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX)
+            != 0
+}
+
+/// The extended status register's two 1000BASE-T abilities share no bit, so the `|` in
+/// [`reports_1000base_t`] is its `^`, which the compiler checks here; the mutation exemption for
+/// `reports_1000base_t` names this constant.
+#[allow(dead_code)]
+pub(crate) const EXTENDED_STATUS_1000BASE_T_ABILITIES_DO_NOT_OVERLAP: () = assert!(
+    management_data_io::EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
+        & management_data_io::EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX
+        == 0
+);
 
 /// The 100BASE-T4 and `100BASE-TX` partner abilities share no bit, so the one `|` in
 /// `link_from_registers` is its `^`, which the compiler checks here; the mutation exemption for
@@ -740,7 +771,9 @@ pub fn apply_speed(
 
 /// **The link, if there is one**, read from the standard clause 22 registers the way OpenBSD's
 /// `ukphy_status` does. The basic mode status register is read twice, because its link bit
-/// latches low.
+/// latches low, and the second read decides, as in NetBSD's `ukphy_status`. The extended status
+/// register is read only when the status register says it exists, and the 1000BASE-T registers
+/// (9 and 10) only when it reports 1000BASE-T at either duplex. A 10/100 device lacks them.
 ///
 /// # Errors
 ///
@@ -764,15 +797,27 @@ pub fn read_link(
         bus_address,
         management_data_io::AUTONEGOTIATION_LINK_PARTNER_ABILITIES_REGISTER,
     )?;
-    let control_1000base_t =
-        bus.read(bus_address, management_data_io::CONTROL_1000BASE_T_REGISTER)?;
-    let status_1000base_t =
-        bus.read(bus_address, management_data_io::STATUS_1000BASE_T_REGISTER)?;
+    let extended_status =
+        if basic_mode_status & management_data_io::BASIC_MODE_STATUS_EXTENDED_STATUS != 0 {
+            bus.read(bus_address, management_data_io::EXTENDED_STATUS_REGISTER)?
+        } else {
+            0
+        };
+    let (control_1000base_t, status_1000base_t) =
+        if reports_1000base_t(basic_mode_status, extended_status) {
+            (
+                bus.read(bus_address, management_data_io::CONTROL_1000BASE_T_REGISTER)?,
+                bus.read(bus_address, management_data_io::STATUS_1000BASE_T_REGISTER)?,
+            )
+        } else {
+            (0, 0)
+        };
     Ok(link_from_registers(
         basic_mode_status,
         basic_mode_control,
         autonegotiation_advertisement,
         link_partner_abilities,
+        extended_status,
         control_1000base_t,
         status_1000base_t,
     ))
@@ -932,7 +977,11 @@ mod tests {
     #[test]
     fn the_clause_22_registers_decode_every_speed_and_duplex() {
         use management_data_io::*;
-        let up = BASIC_MODE_STATUS_LINK_STATUS | BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE;
+        let up = BASIC_MODE_STATUS_LINK_STATUS
+            | BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE
+            | BASIC_MODE_STATUS_EXTENDED_STATUS;
+        let gigabit_able =
+            EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX | EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX;
         let advertise = AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX
             | AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR
             | AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX
@@ -946,6 +995,7 @@ mod tests {
                 BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE,
                 advertise,
                 link_partner_abilities,
+                gigabit_able,
                 both,
                 status_1000base_t,
             )
@@ -992,6 +1042,7 @@ mod tests {
                 advertise,
                 AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX,
                 0,
+                gigabit_able,
                 STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
             ),
             l(LinkSpeed::HundredMegabitsPerSecond, true)
@@ -1004,6 +1055,7 @@ mod tests {
                 advertise,
                 AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX,
                 CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX,
+                gigabit_able,
                 STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE
             ),
             l(LinkSpeed::HundredMegabitsPerSecond, true)
@@ -1015,6 +1067,7 @@ mod tests {
                 advertise,
                 AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX,
                 CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX,
+                gigabit_able,
                 STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
             ),
             l(LinkSpeed::HundredMegabitsPerSecond, true)
@@ -1026,6 +1079,7 @@ mod tests {
                 BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE,
                 AUTONEGOTIATION_LINK_PARTNER_100BASE_T4,
                 AUTONEGOTIATION_LINK_PARTNER_100BASE_T4,
+                gigabit_able,
                 0,
                 0
             ),
@@ -1041,7 +1095,7 @@ mod tests {
             | AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX
             | AUTONEGOTIATION_LINK_PARTNER_10BASE_T;
         let go = |basic_mode_status, basic_mode_control| {
-            link_from_registers(basic_mode_status, basic_mode_control, all, all, 0, 0)
+            link_from_registers(basic_mode_status, basic_mode_control, all, all, 0, 0, 0)
         };
         assert_eq!(
             go(
@@ -1073,7 +1127,7 @@ mod tests {
         use management_data_io::*;
         let up = BASIC_MODE_STATUS_LINK_STATUS;
         let l = |speed, full_duplex| Some(Link { speed, full_duplex });
-        let go = |basic_mode_control| link_from_registers(up, basic_mode_control, 0, 0, 0, 0);
+        let go = |basic_mode_control| link_from_registers(up, basic_mode_control, 0, 0, 0, 0, 0);
         assert_eq!(
             go(BASIC_MODE_CONTROL_SPEED_1000 | BASIC_MODE_CONTROL_FULL_DUPLEX),
             l(LinkSpeed::OneGigabitPerSecond, true)
@@ -1083,6 +1137,102 @@ mod tests {
             l(LinkSpeed::HundredMegabitsPerSecond, false)
         );
         assert_eq!(go(0), l(LinkSpeed::TenMegabitsPerSecond, false));
+    }
+
+    #[test]
+    fn the_1000base_t_registers_count_only_on_a_device_that_reports_them() {
+        use management_data_io::*;
+        let up = BASIC_MODE_STATUS_LINK_STATUS | BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE;
+        let hundred = AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX;
+        let l = |speed, full_duplex| Some(Link { speed, full_duplex });
+        let go = |basic_mode_status, extended_status| {
+            link_from_registers(
+                basic_mode_status,
+                BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE,
+                hundred,
+                hundred,
+                extended_status,
+                u16::MAX,
+                u16::MAX,
+            )
+        };
+        assert_eq!(
+            go(up, EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX),
+            l(LinkSpeed::HundredMegabitsPerSecond, true),
+            "no extended status bit: register 15 does not exist"
+        );
+        assert_eq!(
+            go(up | BASIC_MODE_STATUS_EXTENDED_STATUS, 0),
+            l(LinkSpeed::HundredMegabitsPerSecond, true),
+            "extended status without 1000BASE-T"
+        );
+        assert_eq!(
+            go(
+                up | BASIC_MODE_STATUS_EXTENDED_STATUS,
+                EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX
+            ),
+            l(LinkSpeed::OneGigabitPerSecond, true)
+        );
+        assert_eq!(
+            go(
+                up | BASIC_MODE_STATUS_EXTENDED_STATUS,
+                EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
+            ),
+            l(LinkSpeed::OneGigabitPerSecond, true)
+        );
+    }
+
+    /// A 10/100 device: registers it lacks read as all ones, and every read is logged.
+    struct TenHundred {
+        registers: [u16; 32],
+        read: [bool; 32],
+    }
+
+    impl ManagementDataIo for TenHundred {
+        fn read(
+            &mut self,
+            _physical_layer_device_bus_address: u8,
+            register: u8,
+        ) -> Result<u16, management_data_io::Error> {
+            self.read[register as usize] = true;
+            Ok(self.registers[register as usize])
+        }
+        fn write(
+            &mut self,
+            _physical_layer_device_bus_address: u8,
+            register: u8,
+            value: u16,
+        ) -> Result<(), management_data_io::Error> {
+            self.registers[register as usize] = value;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_ten_hundred_device_is_never_asked_for_registers_it_lacks() {
+        use management_data_io::*;
+        let mut registers = [u16::MAX; 32];
+        registers[BASIC_MODE_STATUS_REGISTER as usize] =
+            BASIC_MODE_STATUS_LINK_STATUS | BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE;
+        registers[BASIC_MODE_CONTROL_REGISTER as usize] = BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE;
+        registers[AUTONEGOTIATION_ADVERTISEMENT_REGISTER as usize] =
+            AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX;
+        registers[AUTONEGOTIATION_LINK_PARTNER_ABILITIES_REGISTER as usize] =
+            AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX;
+        let mut physical_layer_device = TenHundred {
+            registers,
+            read: [false; 32],
+        };
+        assert_eq!(
+            read_link(&mut physical_layer_device, 0).unwrap(),
+            Some(Link {
+                speed: LinkSpeed::HundredMegabitsPerSecond,
+                full_duplex: true
+            })
+        );
+        assert!(!physical_layer_device.read[EXTENDED_STATUS_REGISTER as usize]);
+        assert!(!physical_layer_device.read[CONTROL_1000BASE_T_REGISTER as usize]);
+        assert!(!physical_layer_device.read[STATUS_1000BASE_T_REGISTER as usize]);
     }
 
     #[test]

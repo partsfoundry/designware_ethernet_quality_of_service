@@ -224,6 +224,25 @@ pub(crate) const STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE: u16 = 0x040
 /// **Autonegotiation complete** (`BMSR_ACOMP`, `mii.h`).
 #[doc(alias = "BMSR_ACOMP")]
 pub(crate) const BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE: u16 = 1 << 5;
+/// **Extended status** (`BMSR_EXTSTAT`, OpenBSD `sys/dev/mii/mii.h`): the physical layer device
+/// has the extended status register, register 15.
+#[doc(alias = "extended status")]
+#[doc(alias = "BMSR_EXTSTAT")]
+pub(crate) const BASIC_MODE_STATUS_EXTENDED_STATUS: u16 = 0x0100;
+/// **Extended status register** (`MII_EXTSR`, OpenBSD `sys/dev/mii/mii.h`), clause 22 register
+/// 15: the gigabit abilities. It exists only when the status register's extended status bit is
+/// set.
+#[doc(alias = "extended status register")]
+#[doc(alias = "MII_EXTSR")]
+pub(crate) const EXTENDED_STATUS_REGISTER: u8 = 0x0f;
+/// **1000BASE-T full duplex able** (`EXTSR_1000TFDX`, OpenBSD `sys/dev/mii/mii.h`).
+#[doc(alias = "1000base-t full duplex able")]
+#[doc(alias = "EXTSR_1000TFDX")]
+pub(crate) const EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX: u16 = 0x2000;
+/// **1000BASE-T half duplex able** (`EXTSR_1000THDX`, OpenBSD `sys/dev/mii/mii.h`).
+#[doc(alias = "1000base-t half duplex able")]
+#[doc(alias = "EXTSR_1000THDX")]
+pub(crate) const EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX: u16 = 0x1000;
 /// **Physical layer device identifier 1** (`MII_PHYIDR1`, `mii.h`), clause 22: the
 /// identifier's high half.
 #[doc(alias = "physical layer device identifier 1")]
