@@ -25,6 +25,7 @@ src/management_data_io.rs: replace | with ^ in physical_layer_device_id # share 
 src/management_data_io.rs: replace | with ^ in restart_autonegotiation # share no bit (asserted beside it, AUTONEGOTIATION_ENABLE_AND_RESTART_DO_NOT_OVERLAP)
 src/motorcomm_physical_layer_device.rs: replace | with ^ # share no bit (asserted beside it, RECEIVE_DATA_DRIVE_FIELDS_DO_NOT_OVERLAP)
 src/motorcomm_physical_layer_device.rs: replace | with ^ in link_from_registers # share no bit (asserted beside it, PARTNER_HUNDRED_MEGABIT_ABILITIES_DO_NOT_OVERLAP)
+src/motorcomm_physical_layer_device.rs: replace | with ^ in reports_1000base_t # share no bit (asserted beside it, EXTENDED_STATUS_1000BASE_T_ABILITIES_DO_NOT_OVERLAP)
 src/motorcomm_physical_layer_device.rs: replace | with ^ in Settings::to_word::drive # a value shifted left by one has bit 0 clear, so its | with 1 is its ^
 src/motorcomm_physical_layer_device.rs: replace | with ^ in Settings::to_word (8 mutants) # share no bit at the widths to_word itself bounds each field to (asserted below it, SETTINGS_WORD_FIELDS_DO_NOT_OVERLAP)
 src/motorcomm_physical_layer_device.rs: replace | with ^ in modify_extended # every caller in the module masks set inside clear, so set & !clear is zero and | is ^ (debug-asserted beside it)

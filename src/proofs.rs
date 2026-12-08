@@ -80,9 +80,10 @@ fn every_ring_offset_is_inside_the_region_at_the_extreme_sizes() {
 
 /// Falsification: replayable `falsifications/proofs.a_link_is_decoded_only_from_what_the_registers_say.patch`
 /// **Whatever the physical layer device answers, the link decode returns a link only the registers justify.** All
-/// six registers are the device's, so each is every value. A link needs the status bit up and the
+/// seven registers are the device's, so each is every value. A link needs the status bit up and the
 /// physical layer device not isolated; with autonegotiation on it also needs autonegotiation complete, and the
-/// speed and duplex are abilities both ends advertise; with it off they are the forced bits. The
+/// speed and duplex are abilities both ends advertise, 1000BASE-T only on a device whose status and
+/// extended status registers report it; with it off they are the forced bits. The
 /// decode also ends, with no panic, on every combination, which Kani checks of every function it
 /// runs.
 ///
@@ -92,6 +93,7 @@ fn a_link_is_decoded_only_from_what_the_registers_say() {
     let basic_mode_control: u16 = kani::any();
     let autonegotiation_advertisement: u16 = kani::any();
     let link_partner_abilities: u16 = kani::any();
+    let extended_status: u16 = kani::any();
     let control_1000base_t: u16 = kani::any();
     let status_1000base_t: u16 = kani::any();
     if let Some(link) = motorcomm_physical_layer_device::link_from_registers(
@@ -99,6 +101,7 @@ fn a_link_is_decoded_only_from_what_the_registers_say() {
         basic_mode_control,
         autonegotiation_advertisement,
         link_partner_abilities,
+        extended_status,
         control_1000base_t,
         status_1000base_t,
     ) {
@@ -116,15 +119,23 @@ fn a_link_is_decoded_only_from_what_the_registers_say() {
                     != 0
             );
             let common = autonegotiation_advertisement & link_partner_abilities;
-            let gigabit_full = control_1000base_t
-                & management_data_io::CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX
-                != 0
+            let has_1000base_t =
+                basic_mode_status & management_data_io::BASIC_MODE_STATUS_EXTENDED_STATUS != 0
+                    && extended_status
+                        & (management_data_io::EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
+                            | management_data_io::EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX)
+                        != 0;
+            let gigabit_full = has_1000base_t
+                && control_1000base_t
+                    & management_data_io::CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX
+                    != 0
                 && status_1000base_t
                     & management_data_io::STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
                     != 0;
-            let gigabit_half = control_1000base_t
-                & management_data_io::CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX
-                != 0
+            let gigabit_half = has_1000base_t
+                && control_1000base_t
+                    & management_data_io::CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX
+                    != 0
                 && status_1000base_t
                     & management_data_io::STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE
                     != 0;

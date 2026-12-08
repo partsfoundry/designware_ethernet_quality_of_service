@@ -438,12 +438,17 @@ impl ManagementDataIo for PhysicalLayerDevice {
                     [motorcomm_physical_layer_device::EXTENDED_REGISTER_BUS_ADDRESS_PORT as usize],
             ),
             management_data_io::BASIC_MODE_STATUS_REGISTER => {
-                if self.link.is_some() {
+                let link = if self.link.is_some() {
                     management_data_io::BASIC_MODE_STATUS_LINK_STATUS
                         | management_data_io::BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE
                 } else {
                     0
-                }
+                };
+                link | management_data_io::BASIC_MODE_STATUS_EXTENDED_STATUS
+            }
+            management_data_io::EXTENDED_STATUS_REGISTER => {
+                management_data_io::EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
+                    | management_data_io::EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX
             }
             management_data_io::AUTONEGOTIATION_ADVERTISEMENT_REGISTER => {
                 management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX
