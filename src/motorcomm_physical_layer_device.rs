@@ -1034,44 +1034,6 @@ mod tests {
             l(LinkSpeed::TenMegabitsPerSecond, false)
         );
         assert_eq!(decode(up, 0, 0), None, "nothing in common");
-        // Gigabit needs both ends: a partner that does not advertise it falls back.
-        assert_eq!(
-            link_from_registers(
-                up,
-                BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE,
-                advertise,
-                AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX,
-                0,
-                gigabit_able,
-                STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
-            ),
-            l(LinkSpeed::HundredMegabitsPerSecond, true)
-        );
-        // Half duplex gigabit needs our half-duplex advertisement too, not only the partner's.
-        assert_eq!(
-            link_from_registers(
-                up,
-                BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE,
-                advertise,
-                AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX,
-                CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX,
-                gigabit_able,
-                STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE
-            ),
-            l(LinkSpeed::HundredMegabitsPerSecond, true)
-        );
-        assert_eq!(
-            link_from_registers(
-                up,
-                BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE,
-                advertise,
-                AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX,
-                CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX,
-                gigabit_able,
-                STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
-            ),
-            l(LinkSpeed::HundredMegabitsPerSecond, true)
-        );
         // A 100BASE-T4 partner reads as 100 Mbit/s half duplex when we advertise it.
         assert_eq!(
             link_from_registers(
@@ -1084,6 +1046,58 @@ mod tests {
                 0
             ),
             l(LinkSpeed::HundredMegabitsPerSecond, false)
+        );
+    }
+
+    #[test]
+    fn gigabit_needs_both_ends_advertisements_or_the_link_falls_back() {
+        use management_data_io::*;
+        let up = BASIC_MODE_STATUS_LINK_STATUS
+            | BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE
+            | BASIC_MODE_STATUS_EXTENDED_STATUS;
+        let gigabit_able =
+            EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX | EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX;
+        let advertise = AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX;
+        let l = |speed, full_duplex| Some(Link { speed, full_duplex });
+        let hundred_partner = |control_1000base_t, status_1000base_t| {
+            link_from_registers(
+                up,
+                BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE,
+                advertise,
+                AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX,
+                gigabit_able,
+                control_1000base_t,
+                status_1000base_t,
+            )
+        };
+        let hundred = l(LinkSpeed::HundredMegabitsPerSecond, true);
+        assert_eq!(
+            hundred_partner(0, STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE),
+            hundred,
+            "we do not advertise gigabit"
+        );
+        assert_eq!(
+            hundred_partner(
+                CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX,
+                STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE
+            ),
+            hundred,
+            "half duplex gigabit needs our half-duplex advertisement too"
+        );
+        assert_eq!(
+            hundred_partner(
+                CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX,
+                STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
+            ),
+            hundred
+        );
+        assert_eq!(
+            hundred_partner(
+                CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX,
+                STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
+            ),
+            l(LinkSpeed::OneGigabitPerSecond, true),
+            "both ends advertise full duplex gigabit"
         );
     }
 
