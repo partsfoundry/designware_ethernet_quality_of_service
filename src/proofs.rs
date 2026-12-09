@@ -38,7 +38,7 @@ fn layout_offsets_are_inside_the_region<
     i: u16,
 ) {
     type Layout<const R: u16, const T: u16> = layout::DirectMemoryAccessRegionLayout<R, T>;
-    let region_bytes =
+    let region_size_bytes =
         Layout::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>::DIRECT_MEMORY_ACCESS_REGION_BYTES;
     let transmit_buffers = Layout::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>::TRANSMIT_BUFFERS;
     assert!(
@@ -57,9 +57,9 @@ fn layout_offsets_are_inside_the_region<
     );
     assert!(
         Layout::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>::transmit_buffer(i) + BUFFER_BYTES
-            <= region_bytes
+            <= region_size_bytes
     );
-    assert!(region_bytes <= 1 << 32);
+    assert!(region_size_bytes <= 1 << 32);
 }
 
 /// Falsification: replayable `falsifications/proofs.every_ring_offset_is_inside_the_region_at_the_extreme_sizes.patch`

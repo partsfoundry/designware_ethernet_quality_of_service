@@ -95,21 +95,21 @@ impl Identity {
 
     /// The transmit queue's size in bytes (the transmit queue memory of the controller), `128 << TXFIFOSIZE`.
     #[doc(alias = "fifo")]
-    pub(crate) const fn transmit_queue_bytes(&self) -> u32 {
-        queue_bytes((self.features[1] >> 6) & 0x1f)
+    pub(crate) const fn transmit_queue_size_bytes(&self) -> u32 {
+        queue_size_bytes((self.features[1] >> 6) & 0x1f)
     }
 
     /// The receive queue's size in bytes (the receive queue memory of the controller), `128 << RXFIFOSIZE`.
     #[doc(alias = "fifo")]
-    pub(crate) const fn receive_queue_bytes(&self) -> u32 {
-        queue_bytes(self.features[1] & 0x1f)
+    pub(crate) const fn receive_queue_size_bytes(&self) -> u32 {
+        queue_size_bytes(self.features[1] & 0x1f)
     }
 }
 
 /// `128 << field`, with a field past the largest queue the databook encodes (256 KiB, field
 /// 11) saturating there rather than shifting a bit off the top of the word.
 #[doc(alias = "fifo")]
-const fn queue_bytes(field: u32) -> u32 {
+const fn queue_size_bytes(field: u32) -> u32 {
     let clamped_field = if field > 11 { 11 } else { field };
     128 << clamped_field
 }
@@ -325,10 +325,14 @@ impl BusConfiguration {
     }
 }
 
-/// The receive operation mode word for a queue of `queue_bytes` bytes, OpenBSD's arithmetic: the
+/// The receive operation mode word for a queue of `queue_size_bytes` bytes, OpenBSD's arithmetic: the
 /// queue size in 256-byte units less one, threshold or store-and-forward, and hardware flow control
 /// with its thresholds once the queue is large enough for them to mean anything.
-pub(crate) fn receive_queue_mode(current: u32, bus: &BusConfiguration, queue_bytes: u32) -> u32 {
+pub(crate) fn receive_queue_mode(
+    current: u32,
+    bus: &BusConfiguration,
+    queue_size_bytes: u32,
+) -> u32 {
     let mut mode = current;
     if bus.threshold_mode {
         mode &= !(registers::RECEIVE_QUEUE_0_OPERATION_MODE_STORE_AND_FORWARD
@@ -337,11 +341,11 @@ pub(crate) fn receive_queue_mode(current: u32, bus: &BusConfiguration, queue_byt
     } else {
         mode |= registers::RECEIVE_QUEUE_0_OPERATION_MODE_STORE_AND_FORWARD;
     }
-    let receive_queue_size = (queue_bytes / 256).saturating_sub(1);
+    let receive_queue_size = (queue_size_bytes / 256).saturating_sub(1);
     mode &= !registers::RECEIVE_QUEUE_0_OPERATION_MODE_QUEUE_SIZE_BLOCKS_MASK;
     mode |= (receive_queue_size << registers::RECEIVE_QUEUE_0_OPERATION_MODE_QUEUE_SIZE_SHIFT)
         & registers::RECEIVE_QUEUE_0_OPERATION_MODE_QUEUE_SIZE_BLOCKS_MASK;
-    if queue_bytes >= 4096 {
+    if queue_size_bytes >= 4096 {
         // OpenBSD's flow control thresholds, the deactivate field 3 and the activate field 1.
         mode |= registers::RECEIVE_QUEUE_0_OPERATION_MODE_HARDWARE_FLOW_CONTROL_ENABLE;
         // One field per statement: a `|` joining two fields that share no bit is its own `^`, a
@@ -372,8 +376,12 @@ pub(crate) const RECEIVE_QUEUE_MODE_FIELDS_DO_NOT_OVERLAP: () = assert!(
             == 0
 );
 
-/// The transmit operation mode word for a queue of `queue_bytes` bytes, OpenBSD's arithmetic.
-pub(crate) fn transmit_queue_mode(current: u32, bus: &BusConfiguration, queue_bytes: u32) -> u32 {
+/// The transmit operation mode word for a queue of `queue_size_bytes` bytes, OpenBSD's arithmetic.
+pub(crate) fn transmit_queue_mode(
+    current: u32,
+    bus: &BusConfiguration,
+    queue_size_bytes: u32,
+) -> u32 {
     let mut mode = current;
     if bus.threshold_mode {
         mode &= !(registers::TRANSMIT_QUEUE_0_OPERATION_MODE_STORE_AND_FORWARD
@@ -384,7 +392,7 @@ pub(crate) fn transmit_queue_mode(current: u32, bus: &BusConfiguration, queue_by
     }
     mode &= !registers::TRANSMIT_QUEUE_0_OPERATION_MODE_QUEUE_ENABLE_MASK;
     mode |= registers::TRANSMIT_QUEUE_0_OPERATION_MODE_QUEUE_ENABLED;
-    let transmit_queue_size = (queue_bytes / 256).saturating_sub(1);
+    let transmit_queue_size = (queue_size_bytes / 256).saturating_sub(1);
     mode &= !registers::TRANSMIT_QUEUE_0_OPERATION_MODE_QUEUE_SIZE_BLOCKS_MASK;
     mode |= (transmit_queue_size << registers::TRANSMIT_QUEUE_0_OPERATION_MODE_QUEUE_SIZE_SHIFT)
         & registers::TRANSMIT_QUEUE_0_OPERATION_MODE_QUEUE_SIZE_BLOCKS_MASK;
@@ -671,7 +679,7 @@ pub(crate) fn configure_at<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_
     let receive_mode = receive_queue_mode(
         hardware.read(registers::RECEIVE_QUEUE_0_OPERATION_MODE_REGISTER),
         bus,
-        id.receive_queue_bytes(),
+        id.receive_queue_size_bytes(),
     );
     hardware.write(
         registers::RECEIVE_QUEUE_0_OPERATION_MODE_REGISTER,
@@ -680,7 +688,7 @@ pub(crate) fn configure_at<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_
     let transmit_mode = transmit_queue_mode(
         hardware.read(registers::TRANSMIT_QUEUE_0_OPERATION_MODE_REGISTER),
         bus,
-        id.transmit_queue_bytes(),
+        id.transmit_queue_size_bytes(),
     );
     hardware.write(
         registers::TRANSMIT_QUEUE_0_OPERATION_MODE_REGISTER,
@@ -1000,8 +1008,8 @@ mod tests {
         };
         assert_eq!(id.core_version(), 0x52);
         assert_eq!(id.direct_memory_access_physical_address_bits(), 40);
-        assert_eq!(id.transmit_queue_bytes(), 2048);
-        assert_eq!(id.receive_queue_bytes(), 2048);
+        assert_eq!(id.transmit_queue_size_bytes(), 2048);
+        assert_eq!(id.receive_queue_size_bytes(), 2048);
     }
 
     #[test]
@@ -1583,15 +1591,15 @@ mod tests {
             .direct_memory_access_physical_address_bits()
         };
         assert_eq!([0, 1, 2, 3].map(width), [32, 40, 48, 32]);
-        let queue_bytes = |field: u32| {
+        let queue_size_bytes = |field: u32| {
             Identity {
                 version: 0,
                 features: [0, field, 0, 0],
             }
-            .receive_queue_bytes()
+            .receive_queue_size_bytes()
         };
-        assert_eq!(queue_bytes(11), 256 * 1024);
-        assert_eq!(queue_bytes(0x1f), 256 * 1024);
+        assert_eq!(queue_size_bytes(11), 256 * 1024);
+        assert_eq!(queue_size_bytes(0x1f), 256 * 1024);
     }
 
     /// A region that ends exactly at a 4 GiB boundary is in reach: its last byte is below it.
