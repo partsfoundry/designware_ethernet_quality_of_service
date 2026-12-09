@@ -15,7 +15,7 @@
 
 use crate::cache_coherence::{self, Observation, Verdict};
 use crate::data_plane::{Rings, region_holds_layout, stop_channels};
-use crate::link::{Link, LinkSpeed};
+use crate::link::{LinkSpeed, MacLink};
 use crate::motorcomm_physical_layer_device::{self, Settings, SettingsSource};
 use crate::network_interface_controller::{
     self as controller, BusConfiguration, Identity, StationMacAddress,
@@ -24,6 +24,7 @@ use crate::{
     DirectMemoryAccessRegion, Hardware, RECEIVE_ENTRIES, SizedDirectMemoryAccessRegion,
     TRANSMIT_ENTRIES, Tails, layout, management_data_io, registers,
 };
+use ethernet_link_state::Up;
 
 /// **What the bring-up drives**: the controller's register window (the [`Hardware`] it is), its
 /// DMA region with the tail registers beside it, and a clock. A kernel half implements it over its
@@ -232,8 +233,8 @@ pub struct Account {
     pub resets_microseconds: [u64; 2],
     /// The coherence probe's verdict and what it saw.
     pub coherence: Option<(Verdict, Observation)>,
-    /// The negotiated link, if one resolved.
-    pub link: Option<Link>,
+    /// The negotiated link, if one resolved. Its speed and its duplex are both known.
+    pub link: Option<Up>,
     /// How long the link took to resolve, or how long was waited for it.
     pub link_wait_milliseconds: u64,
 }
@@ -246,8 +247,9 @@ pub struct BroughtUp {
     #[doc(alias = "mac_address")]
     pub station_mac_address: StationMacAddress,
     /// The negotiated link, or `None` when none resolved within [`LINK_WAIT_MILLISECONDS`]: the
-    /// rings are then programmed and the controller is not started.
-    pub link: Option<Link>,
+    /// rings are then programmed and the controller is not started. Its speed and its duplex are
+    /// both known.
+    pub link: Option<Up>,
 }
 
 /// **Bring the port up with a Motorcomm `YT8531` physical layer device**, recording into `account`
@@ -411,7 +413,7 @@ fn bring_up_at<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16
     let link = wait_for_link(port, inputs, account)?;
     Ok(BroughtUp {
         station_mac_address: station,
-        link,
+        link: link.map(MacLink::up),
     })
 }
 
@@ -459,7 +461,7 @@ fn wait_for_link(
     port: &mut impl Port,
     inputs: &Inputs,
     account: &mut Account,
-) -> Result<Option<Link>, Error> {
+) -> Result<Option<MacLink>, Error> {
     let device = inputs.physical_layer_device_bus_address;
     management_data_io::restart_autonegotiation(
         &mut management_data_io::Bus::with_clock_range(
@@ -471,7 +473,7 @@ fn wait_for_link(
     .map_err(Error::ManagementDataIo)?;
     let started = port.now_microseconds();
     let link = loop {
-        if let Some(l) = motorcomm_physical_layer_device::read_link(
+        if let Some(l) = motorcomm_physical_layer_device::read_mac_link(
             &mut management_data_io::Bus::with_clock_range(
                 &mut *port,
                 inputs.bus_configuration.management_data_io_clock_range,
@@ -488,9 +490,9 @@ fn wait_for_link(
         port.delay_microseconds(LINK_POLL_MICROSECONDS);
     };
     account.link_wait_milliseconds = port.now_microseconds().saturating_sub(started) / 1000;
-    account.link = link;
+    account.link = link.map(MacLink::up);
     if let Some(l) = link {
-        motorcomm_physical_layer_device::apply_speed(
+        motorcomm_physical_layer_device::apply_speed_at(
             &mut management_data_io::Bus::with_clock_range(
                 &mut *port,
                 inputs.bus_configuration.management_data_io_clock_range,
@@ -500,7 +502,7 @@ fn wait_for_link(
             l.speed,
         )
         .map_err(Error::ManagementDataIo)?;
-        controller::start(port, l, false);
+        controller::start_at(port, l, false);
     }
     Ok(link)
 }
@@ -524,11 +526,11 @@ fn probe<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>(
         station,
     )
     .map_err(Error::Controller)?;
-    let loopback = Link {
-        speed: LinkSpeed::OneGigabitPerSecond,
+    let loopback = MacLink {
+        speed: LinkSpeed::Thousand,
         full_duplex: true,
     };
-    controller::start(port, loopback, true);
+    controller::start_at(port, loopback, true);
     let mut rings = Rings::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>::new();
     // A probe frame is a fixed 128 bytes, so `transmit` cannot refuse it for its length, and the
     // ring was just emptied, so it cannot be full; an error here would leave nothing to observe,
@@ -586,8 +588,8 @@ mod tests {
             Ok(station) => station,
             Err(_) => panic!("a station address"),
         };
-    const GIGABIT: Link = Link {
-        speed: LinkSpeed::OneGigabitPerSecond,
+    const GIGABIT: MacLink = MacLink {
+        speed: LinkSpeed::Thousand,
         full_duplex: true,
     };
 
@@ -601,7 +603,7 @@ mod tests {
         }
     }
 
-    fn port(memory: Memory, link: Option<Link>) -> NetworkInterfaceController {
+    fn port(memory: Memory, link: Option<MacLink>) -> NetworkInterfaceController {
         let mut p = NetworkInterfaceController::new(REGION, memory);
         p.physical_layer_device.set_link(link);
         p
@@ -617,7 +619,7 @@ mod tests {
             bring_up_with_motorcomm_yt8531(&mut p, &inputs(), &mut account),
             Ok(BroughtUp {
                 station_mac_address: STATION,
-                link: Some(GIGABIT)
+                link: Some(GIGABIT.up())
             })
         );
         assert!(matches!(account.coherence, Some((Verdict::Coherent, _))));
@@ -629,7 +631,7 @@ mod tests {
             account.physical_layer_device,
             Some((1800, SettingsSource::Fallback))
         );
-        assert_eq!(account.link, Some(GIGABIT));
+        assert_eq!(account.link, Some(GIGABIT.up()));
         let configuration = p.register(registers::MAC_CONFIGURATION_REGISTER);
         assert_ne!(
             configuration & registers::MAC_CONFIGURATION_TRANSMITTER_ENABLE,
@@ -846,7 +848,7 @@ mod tests {
             bring_up_with_motorcomm_yt8531(&mut p, &accepting, &mut account),
             Ok(BroughtUp {
                 station_mac_address: STATION,
-                link: Some(GIGABIT)
+                link: Some(GIGABIT.up())
             })
         );
         assert!(matches!(

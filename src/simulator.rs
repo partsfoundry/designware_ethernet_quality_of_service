@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::vec;
 use std::vec::Vec;
 
-use crate::link::{Link, LinkSpeed};
+use crate::link::{LinkSpeed, MacLink};
 use crate::management_data_io::{self, ManagementDataIo};
 use crate::motorcomm_physical_layer_device::{PadDriveStrength, Settings, SettingsSource};
 use crate::network_interface_controller::{self as controller, BusConfiguration, Identity};
@@ -365,7 +365,7 @@ impl Tails for Channel {
 pub(crate) struct PhysicalLayerDevice {
     registers: [u16; 32],
     extended: BTreeMap<u16, u16>,
-    link: Option<Link>,
+    link: Option<MacLink>,
 }
 
 impl PhysicalLayerDevice {
@@ -420,7 +420,7 @@ impl PhysicalLayerDevice {
         self.extended.get(&bus_address).copied().unwrap_or(0)
     }
     /// Plug a cable in, or pull it out.
-    pub(crate) fn set_link(&mut self, link: Option<Link>) {
+    pub(crate) fn set_link(&mut self, link: Option<MacLink>) {
         self.link = link;
     }
 }
@@ -458,15 +458,15 @@ impl ManagementDataIo for PhysicalLayerDevice {
             }
             management_data_io::AUTONEGOTIATION_LINK_PARTNER_ABILITIES_REGISTER => {
                 self.link.map_or(0, |l| match l.speed {
-                    LinkSpeed::OneGigabitPerSecond => 0,
-                    LinkSpeed::HundredMegabitsPerSecond if l.full_duplex => {
+                    LinkSpeed::Thousand => 0,
+                    LinkSpeed::Hundred if l.full_duplex => {
                         management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX
                     }
-                    LinkSpeed::HundredMegabitsPerSecond => management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR,
-                    LinkSpeed::TenMegabitsPerSecond if l.full_duplex => {
+                    LinkSpeed::Hundred => management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR,
+                    LinkSpeed::Ten if l.full_duplex => {
                         management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX
                     }
-                    LinkSpeed::TenMegabitsPerSecond => management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T,
+                    LinkSpeed::Ten => management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T,
                 })
             }
             management_data_io::CONTROL_1000BASE_T_REGISTER => {
@@ -474,12 +474,12 @@ impl ManagementDataIo for PhysicalLayerDevice {
                     | management_data_io::CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX
             }
             management_data_io::STATUS_1000BASE_T_REGISTER => match self.link {
-                Some(Link {
-                    speed: LinkSpeed::OneGigabitPerSecond,
+                Some(MacLink {
+                    speed: LinkSpeed::Thousand,
                     full_duplex: true,
                 }) => management_data_io::STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE,
-                Some(Link {
-                    speed: LinkSpeed::OneGigabitPerSecond,
+                Some(MacLink {
+                    speed: LinkSpeed::Thousand,
                     full_duplex: false,
                 }) => management_data_io::STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE,
                 _ => 0,
@@ -709,10 +709,10 @@ impl NetworkInterfaceController {
     /// kernel half does before handing the data plane over.
     pub(crate) fn program_rings_and_start(&mut self) {
         self.program_rings();
-        controller::start(
+        controller::start_at(
             self,
-            Link {
-                speed: LinkSpeed::OneGigabitPerSecond,
+            MacLink {
+                speed: LinkSpeed::Thousand,
                 full_duplex: true,
             },
             false,
@@ -733,10 +733,10 @@ impl NetworkInterfaceController {
         &mut self,
     ) {
         self.program_rings_of::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>();
-        controller::start(
+        controller::start_at(
             self,
-            Link {
-                speed: LinkSpeed::OneGigabitPerSecond,
+            MacLink {
+                speed: LinkSpeed::Thousand,
                 full_duplex: true,
             },
             false,

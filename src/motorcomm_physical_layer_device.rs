@@ -21,8 +21,9 @@
 //! states neither supplies its own, marked [`SettingsSource::Fallback`], and [`Settings::source`]
 //! says which happened.
 
-use crate::link::{Link, LinkSpeed};
+use crate::link::{LinkSpeed, MacLink, UnsupportedLink};
 use crate::management_data_io::{self, ManagementDataIo};
+use ethernet_link_state::{Link, Up};
 
 /// **The `YT8531`'s physical layer device identifier**, `PHYSICAL_LAYER_DEVICE_ID_1_REGISTER << 16 | PHYSICAL_LAYER_DEVICE_ID_2_REGISTER`:
 /// the datasheet's reset values, OUI `0x13d47a` (OpenBSD `miidevs` `MOTORCOMM`), model `0x11`
@@ -158,7 +159,7 @@ pub(crate) const fn link_from_registers(
     extended_status: u16,
     control_1000base_t: u16,
     status_1000base_t: u16,
-) -> Option<Link> {
+) -> Option<MacLink> {
     if basic_mode_status & management_data_io::BASIC_MODE_STATUS_LINK_STATUS == 0
         || basic_mode_control & management_data_io::BASIC_MODE_CONTROL_ISOLATE != 0
     {
@@ -166,13 +167,13 @@ pub(crate) const fn link_from_registers(
     }
     if basic_mode_control & management_data_io::BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE == 0 {
         let speed = if basic_mode_control & management_data_io::BASIC_MODE_CONTROL_SPEED_1000 != 0 {
-            LinkSpeed::OneGigabitPerSecond
+            LinkSpeed::Thousand
         } else if basic_mode_control & management_data_io::BASIC_MODE_CONTROL_SPEED_100 != 0 {
-            LinkSpeed::HundredMegabitsPerSecond
+            LinkSpeed::Hundred
         } else {
-            LinkSpeed::TenMegabitsPerSecond
+            LinkSpeed::Ten
         };
-        return Some(Link {
+        return Some(MacLink {
             speed,
             full_duplex: basic_mode_control & management_data_io::BASIC_MODE_CONTROL_FULL_DUPLEX
                 != 0,
@@ -195,32 +196,32 @@ pub(crate) const fn link_from_registers(
             & management_data_io::STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
             != 0
     {
-        (LinkSpeed::OneGigabitPerSecond, true)
+        (LinkSpeed::Thousand, true)
     } else if control_1000base_t & management_data_io::CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX != 0
         && status_1000base_t
             & management_data_io::STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE
             != 0
     {
-        (LinkSpeed::OneGigabitPerSecond, false)
+        (LinkSpeed::Thousand, false)
     } else if common
         & management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX
         != 0
     {
-        (LinkSpeed::HundredMegabitsPerSecond, true)
+        (LinkSpeed::Hundred, true)
     } else if common
         & (management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_T4
             | management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR)
         != 0
     {
-        (LinkSpeed::HundredMegabitsPerSecond, false)
+        (LinkSpeed::Hundred, false)
     } else if common & management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX != 0 {
-        (LinkSpeed::TenMegabitsPerSecond, true)
+        (LinkSpeed::Ten, true)
     } else if common & management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T != 0 {
-        (LinkSpeed::TenMegabitsPerSecond, false)
+        (LinkSpeed::Ten, false)
     } else {
         return None;
     };
-    Some(Link { speed, full_duplex })
+    Some(MacLink { speed, full_duplex })
 }
 
 /// **Does the physical layer device have the 1000BASE-T registers?** Registers 9 and 10 exist
@@ -744,18 +745,63 @@ pub(crate) const REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_DELAY_AND_DRIVE_FIE
 ///
 /// # Errors
 ///
-/// [`management_data_io::Error::Timeout`] from the first
-/// MDIO transaction that does not complete; the extended-address port is still restored.
+/// [`ApplySpeedError::UnsupportedLink`] for a link the MAC cannot run at (see
+/// [`UnsupportedLink`]), before any MDIO transaction; and
+/// [`ApplySpeedError::ManagementDataIo`] from the first MDIO transaction that does not complete,
+/// after which the extended-address port is still restored.
 pub fn apply_speed(
+    bus: &mut impl ManagementDataIo,
+    physical_layer_device_bus_address: u8,
+    settings: &Settings,
+    link: Up,
+) -> Result<u16, ApplySpeedError> {
+    let link = match MacLink::from_up(link) {
+        Ok(link) => link,
+        Err(refused) => return Err(ApplySpeedError::UnsupportedLink(refused)),
+    };
+    apply_speed_at(bus, physical_layer_device_bus_address, settings, link.speed)
+        .map_err(ApplySpeedError::ManagementDataIo)
+}
+
+/// Why [`apply_speed`] did not set the transmit clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ApplySpeedError {
+    /// The link is not one the MAC runs at; nothing was sent.
+    UnsupportedLink(UnsupportedLink),
+    /// An MDIO transaction did not complete.
+    ManagementDataIo(management_data_io::Error),
+}
+
+impl core::fmt::Display for ApplySpeedError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            ApplySpeedError::UnsupportedLink(refused) => refused.fmt(f),
+            ApplySpeedError::ManagementDataIo(error) => error.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for ApplySpeedError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            ApplySpeedError::UnsupportedLink(refused) => Some(refused),
+            ApplySpeedError::ManagementDataIo(error) => Some(error),
+        }
+    }
+}
+
+/// [`apply_speed`] at one of the MAC's three speeds.
+pub(crate) fn apply_speed_at(
     bus: &mut impl ManagementDataIo,
     physical_layer_device_bus_address: u8,
     settings: &Settings,
     speed: LinkSpeed,
 ) -> Result<u16, management_data_io::Error> {
     let inverted = match speed {
-        LinkSpeed::TenMegabitsPerSecond => settings.transmit_clock_inverted[0],
-        LinkSpeed::HundredMegabitsPerSecond => settings.transmit_clock_inverted[1],
-        LinkSpeed::OneGigabitPerSecond => settings.transmit_clock_inverted[2],
+        LinkSpeed::Ten => settings.transmit_clock_inverted[0],
+        LinkSpeed::Hundred => settings.transmit_clock_inverted[1],
+        LinkSpeed::Thousand => settings.transmit_clock_inverted[2],
     };
     let set = if inverted { TRANSMIT_CLOCK_SELECT } else { 0 };
     with_extended_port_restored(bus, physical_layer_device_bus_address, |bus| {
@@ -769,7 +815,7 @@ pub fn apply_speed(
     })
 }
 
-/// **The link, if there is one**, read from the standard clause 22 registers the way OpenBSD's
+/// **The link**, [`Link::Down`] or the speed and duplex it is up at, read from the standard clause 22 registers the way OpenBSD's
 /// `ukphy_status` does. The basic mode status register is read twice, because its link bit
 /// latches low, and the second read decides, as in NetBSD's `ukphy_status`. The extended status
 /// register is read only when the status register says it exists, and the 1000BASE-T registers
@@ -779,10 +825,27 @@ pub fn apply_speed(
 ///
 /// [`management_data_io::Error::Timeout`] from the first
 /// MDIO transaction that does not complete; nothing after it is sent.
+///
+/// A link that is not up reads as [`Link::Down`]: no link, an isolated device, autonegotiation not
+/// complete, or no ability in common. A link that is up always carries its speed (10, 100 or 1000
+/// Mbit/s) and its duplex.
 pub fn read_link(
     bus: &mut impl ManagementDataIo,
     physical_layer_device_bus_address: u8,
-) -> Result<Option<Link>, management_data_io::Error> {
+) -> Result<Link, management_data_io::Error> {
+    Ok(
+        match read_mac_link(bus, physical_layer_device_bus_address)? {
+            Some(link) => Link::Up(link.up()),
+            None => Link::Down,
+        },
+    )
+}
+
+/// [`read_link`], with an up link in the MAC's own terms.
+pub(crate) fn read_mac_link(
+    bus: &mut impl ManagementDataIo,
+    physical_layer_device_bus_address: u8,
+) -> Result<Option<MacLink>, management_data_io::Error> {
     let bus_address = physical_layer_device_bus_address;
     let _ = bus.read(bus_address, management_data_io::BASIC_MODE_STATUS_REGISTER)?;
     let basic_mode_status =
@@ -827,6 +890,9 @@ pub fn read_link(
 mod tests {
     use super::*;
     use crate::simulator::{PHYSICAL_LAYER_DEVICE_SETTINGS, PhysicalLayerDevice};
+    use ethernet_link_state::{Duplex, MegabitsPerSecond};
+
+    const GIGABIT: Up = Up::new(Some(MegabitsPerSecond::new(1000)), Some(Duplex::Full));
 
     #[test]
     fn a_receive_delay_the_fixed_delay_can_make_uses_it() {
@@ -958,15 +1024,10 @@ mod tests {
             physical_layer_device,
             allowed: 0,
         };
-        assert!(
-            apply_speed(
-                &mut bus,
-                0,
-                &PHYSICAL_LAYER_DEVICE_SETTINGS,
-                LinkSpeed::OneGigabitPerSecond
-            )
-            .is_err()
-        );
+        assert!(matches!(
+            apply_speed(&mut bus, 0, &PHYSICAL_LAYER_DEVICE_SETTINGS, GIGABIT),
+            Err(ApplySpeedError::ManagementDataIo(_))
+        ));
         assert_eq!(
             bus.physical_layer_device
                 .raw(EXTENDED_REGISTER_BUS_ADDRESS_PORT),
@@ -988,7 +1049,7 @@ mod tests {
             | AUTONEGOTIATION_LINK_PARTNER_10BASE_T;
         let both =
             CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX | CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX;
-        let l = |speed, full_duplex| Some(Link { speed, full_duplex });
+        let l = |speed, full_duplex| Some(MacLink { speed, full_duplex });
         let decode = |basic_mode_status, link_partner_abilities, status_1000base_t| {
             link_from_registers(
                 basic_mode_status,
@@ -1002,11 +1063,11 @@ mod tests {
         };
         assert_eq!(
             decode(up, 0, STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE),
-            l(LinkSpeed::OneGigabitPerSecond, true)
+            l(LinkSpeed::Thousand, true)
         );
         assert_eq!(
             decode(up, 0, STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE),
-            l(LinkSpeed::OneGigabitPerSecond, false)
+            l(LinkSpeed::Thousand, false)
         );
         assert_eq!(
             decode(
@@ -1014,11 +1075,11 @@ mod tests {
                 AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX,
                 0
             ),
-            l(LinkSpeed::HundredMegabitsPerSecond, true)
+            l(LinkSpeed::Hundred, true)
         );
         assert_eq!(
             decode(up, AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR, 0),
-            l(LinkSpeed::HundredMegabitsPerSecond, false)
+            l(LinkSpeed::Hundred, false)
         );
         assert_eq!(
             decode(up, AUTONEGOTIATION_LINK_PARTNER_100BASE_T4, 0),
@@ -1027,11 +1088,11 @@ mod tests {
         );
         assert_eq!(
             decode(up, AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX, 0),
-            l(LinkSpeed::TenMegabitsPerSecond, true)
+            l(LinkSpeed::Ten, true)
         );
         assert_eq!(
             decode(up, AUTONEGOTIATION_LINK_PARTNER_10BASE_T, 0),
-            l(LinkSpeed::TenMegabitsPerSecond, false)
+            l(LinkSpeed::Ten, false)
         );
         assert_eq!(decode(up, 0, 0), None, "nothing in common");
         // A 100BASE-T4 partner reads as 100 Mbit/s half duplex when we advertise it.
@@ -1045,7 +1106,7 @@ mod tests {
                 0,
                 0
             ),
-            l(LinkSpeed::HundredMegabitsPerSecond, false)
+            l(LinkSpeed::Hundred, false)
         );
     }
 
@@ -1058,7 +1119,7 @@ mod tests {
         let gigabit_able =
             EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX | EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX;
         let advertise = AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX;
-        let l = |speed, full_duplex| Some(Link { speed, full_duplex });
+        let l = |speed, full_duplex| Some(MacLink { speed, full_duplex });
         let hundred_partner = |control_1000base_t, status_1000base_t| {
             link_from_registers(
                 up,
@@ -1070,7 +1131,7 @@ mod tests {
                 status_1000base_t,
             )
         };
-        let hundred = l(LinkSpeed::HundredMegabitsPerSecond, true);
+        let hundred = l(LinkSpeed::Hundred, true);
         assert_eq!(
             hundred_partner(0, STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE),
             hundred,
@@ -1096,7 +1157,7 @@ mod tests {
                 CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX,
                 STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE
             ),
-            l(LinkSpeed::OneGigabitPerSecond, true),
+            l(LinkSpeed::Thousand, true),
             "both ends advertise full duplex gigabit"
         );
     }
@@ -1140,17 +1201,17 @@ mod tests {
     fn with_negotiation_off_the_forced_bits_decide() {
         use management_data_io::*;
         let up = BASIC_MODE_STATUS_LINK_STATUS;
-        let l = |speed, full_duplex| Some(Link { speed, full_duplex });
+        let l = |speed, full_duplex| Some(MacLink { speed, full_duplex });
         let go = |basic_mode_control| link_from_registers(up, basic_mode_control, 0, 0, 0, 0, 0);
         assert_eq!(
             go(BASIC_MODE_CONTROL_SPEED_1000 | BASIC_MODE_CONTROL_FULL_DUPLEX),
-            l(LinkSpeed::OneGigabitPerSecond, true)
+            l(LinkSpeed::Thousand, true)
         );
         assert_eq!(
             go(BASIC_MODE_CONTROL_SPEED_100),
-            l(LinkSpeed::HundredMegabitsPerSecond, false)
+            l(LinkSpeed::Hundred, false)
         );
-        assert_eq!(go(0), l(LinkSpeed::TenMegabitsPerSecond, false));
+        assert_eq!(go(0), l(LinkSpeed::Ten, false));
     }
 
     #[test]
@@ -1158,7 +1219,7 @@ mod tests {
         use management_data_io::*;
         let up = BASIC_MODE_STATUS_LINK_STATUS | BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE;
         let hundred = AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX;
-        let l = |speed, full_duplex| Some(Link { speed, full_duplex });
+        let l = |speed, full_duplex| Some(MacLink { speed, full_duplex });
         let go = |basic_mode_status, extended_status| {
             link_from_registers(
                 basic_mode_status,
@@ -1172,12 +1233,12 @@ mod tests {
         };
         assert_eq!(
             go(up, EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX),
-            l(LinkSpeed::HundredMegabitsPerSecond, true),
+            l(LinkSpeed::Hundred, true),
             "no extended status bit: register 15 does not exist"
         );
         assert_eq!(
             go(up | BASIC_MODE_STATUS_EXTENDED_STATUS, 0),
-            l(LinkSpeed::HundredMegabitsPerSecond, true),
+            l(LinkSpeed::Hundred, true),
             "extended status without 1000BASE-T"
         );
         assert_eq!(
@@ -1185,14 +1246,14 @@ mod tests {
                 up | BASIC_MODE_STATUS_EXTENDED_STATUS,
                 EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX
             ),
-            l(LinkSpeed::OneGigabitPerSecond, true)
+            l(LinkSpeed::Thousand, true)
         );
         assert_eq!(
             go(
                 up | BASIC_MODE_STATUS_EXTENDED_STATUS,
                 EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
             ),
-            l(LinkSpeed::OneGigabitPerSecond, true)
+            l(LinkSpeed::Thousand, true)
         );
     }
 
@@ -1239,10 +1300,10 @@ mod tests {
         };
         assert_eq!(
             read_link(&mut physical_layer_device, 0).unwrap(),
-            Some(Link {
-                speed: LinkSpeed::HundredMegabitsPerSecond,
-                full_duplex: true
-            })
+            Link::Up(Up::new(
+                Some(MegabitsPerSecond::new(100)),
+                Some(Duplex::Full)
+            ))
         );
         assert!(!physical_layer_device.read[EXTENDED_STATUS_REGISTER as usize]);
         assert!(!physical_layer_device.read[CONTROL_1000BASE_T_REGISTER as usize]);
@@ -1317,18 +1378,21 @@ mod tests {
     }
 
     #[test]
-    fn the_link_reads_none_until_a_cable_resolves_it() {
+    fn the_link_reads_down_until_a_cable_resolves_it() {
         let mut physical_layer_device = PhysicalLayerDevice::yt8531_at_1800_millivolts();
-        assert_eq!(read_link(&mut physical_layer_device, 0).unwrap(), None);
+        assert_eq!(
+            read_link(&mut physical_layer_device, 0).unwrap(),
+            Link::Down
+        );
         assert!(!management_data_io::is_link_up(&mut physical_layer_device, 0).unwrap());
-        let gigabit = Link {
-            speed: LinkSpeed::OneGigabitPerSecond,
+        let gigabit = MacLink {
+            speed: LinkSpeed::Thousand,
             full_duplex: true,
         };
         physical_layer_device.set_link(Some(gigabit));
         assert_eq!(
             read_link(&mut physical_layer_device, 0).unwrap(),
-            Some(gigabit)
+            Link::Up(GIGABIT)
         );
         assert!(management_data_io::is_link_up(&mut physical_layer_device, 0).unwrap());
     }
@@ -1340,32 +1404,53 @@ mod tests {
             transmit_clock_inverted: [false, false, true],
             ..PHYSICAL_LAYER_DEVICE_SETTINGS
         };
-        apply_speed(
-            &mut physical_layer_device,
-            0,
-            &s,
-            LinkSpeed::OneGigabitPerSecond,
-        )
-        .unwrap();
+        apply_speed(&mut physical_layer_device, 0, &s, GIGABIT).unwrap();
         assert_ne!(
             physical_layer_device.extended(
                 EXTENDED_REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_CONFIGURATION_1_REGISTER
             ) & TRANSMIT_CLOCK_SELECT,
             0
         );
-        apply_speed(
-            &mut physical_layer_device,
-            0,
-            &s,
-            LinkSpeed::HundredMegabitsPerSecond,
-        )
-        .unwrap();
+        let hundred = Up::new(Some(MegabitsPerSecond::new(100)), Some(Duplex::Half));
+        apply_speed(&mut physical_layer_device, 0, &s, hundred).unwrap();
         assert_eq!(
             physical_layer_device.extended(
                 EXTENDED_REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_CONFIGURATION_1_REGISTER
             ) & TRANSMIT_CLOCK_SELECT,
             0
         );
+    }
+
+    /// A link the MAC cannot run at is refused before any MDIO transaction: this bus fails the
+    /// test on the first one.
+    #[test]
+    fn apply_speed_refuses_a_link_the_mac_cannot_run_at_and_sends_nothing() {
+        struct Untouched;
+        impl ManagementDataIo for Untouched {
+            fn read(&mut self, _: u8, register: u8) -> Result<u16, management_data_io::Error> {
+                panic!("read register {register}")
+            }
+            fn write(
+                &mut self,
+                _: u8,
+                register: u8,
+                _: u16,
+            ) -> Result<(), management_data_io::Error> {
+                panic!("wrote register {register}")
+            }
+        }
+        for refused in [
+            Up::new(Some(MegabitsPerSecond::new(2500)), Some(Duplex::Full)),
+            Up::new(None, Some(Duplex::Full)),
+            Up::new(Some(MegabitsPerSecond::new(1000)), None),
+        ] {
+            let mut bus = Untouched;
+            let error = apply_speed(&mut bus, 0, &PHYSICAL_LAYER_DEVICE_SETTINGS, refused);
+            assert!(
+                matches!(error, Err(ApplySpeedError::UnsupportedLink(e)) if e.link() == refused),
+                "{error:?}"
+            );
+        }
     }
     /// The extended registers' bits, written out: the simulated physical layer device reads the same names, so only a
     /// literal tells a misplaced bit from a right one. The first is NetBSD's `mcommphy.c`, the
@@ -1400,12 +1485,8 @@ mod tests {
     #[test]
     fn each_speed_is_its_megabits() {
         assert_eq!(
-            [
-                LinkSpeed::TenMegabitsPerSecond,
-                LinkSpeed::HundredMegabitsPerSecond,
-                LinkSpeed::OneGigabitPerSecond
-            ]
-            .map(LinkSpeed::megabits_per_second),
+            [LinkSpeed::Ten, LinkSpeed::Hundred, LinkSpeed::Thousand]
+                .map(LinkSpeed::megabits_per_second),
             [10, 100, 1000]
         );
     }

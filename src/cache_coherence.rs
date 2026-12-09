@@ -250,7 +250,7 @@ pub fn classify(observation: &Observation) -> Verdict {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::link::{Link, LinkSpeed};
+    use crate::link::{LinkSpeed, MacLink};
     use crate::network_interface_controller::{self as controller, Identity};
     use crate::simulator::{BUS_CONFIGURATION, Memory, NetworkInterfaceController};
     use crate::{
@@ -273,8 +273,8 @@ mod tests {
             Ok(station) => station,
             Err(_) => panic!("a station address"),
         };
-    const GIGABIT: Link = Link {
-        speed: LinkSpeed::OneGigabitPerSecond,
+    const GIGABIT: MacLink = MacLink {
+        speed: LinkSpeed::Thousand,
         full_duplex: true,
     };
 
@@ -295,7 +295,7 @@ mod tests {
             STATION_MAC_ADDRESS,
         )
         .unwrap();
-        controller::start(&mut network_interface_controller, GIGABIT, true);
+        controller::start_at(&mut network_interface_controller, GIGABIT, true);
         let mut data_plane = Rings::<RECEIVE_ENTRIES, TRANSMIT_ENTRIES>::new();
         network_interface_controller
             .with(|r, t| prepare(&mut data_plane, r, t, STATION_MAC_ADDRESS))
@@ -418,7 +418,7 @@ mod tests {
             STATION_MAC_ADDRESS,
         )
         .unwrap();
-        controller::start(&mut network_interface_controller, GIGABIT, true);
+        controller::start_at(&mut network_interface_controller, GIGABIT, true);
         let mut data_plane = Rings::<RECEIVE_ENTRIES, TRANSMIT_ENTRIES>::new();
         network_interface_controller
             .with(|r, t| prepare(&mut data_plane, r, t, STATION_MAC_ADDRESS))
@@ -456,7 +456,7 @@ mod tests {
             STATION_MAC_ADDRESS,
         )
         .unwrap();
-        controller::start(&mut network_interface_controller, GIGABIT, true);
+        controller::start_at(&mut network_interface_controller, GIGABIT, true);
         let mut data_plane = Rings::<RECEIVE_ENTRIES, TRANSMIT_ENTRIES>::new();
         network_interface_controller
             .with(|r, t| prepare(&mut data_plane, r, t, STATION_MAC_ADDRESS))

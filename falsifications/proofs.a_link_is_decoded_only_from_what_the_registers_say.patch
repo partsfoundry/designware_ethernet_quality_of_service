@@ -12,7 +12,7 @@ diff --git a/src/motorcomm_physical_layer_device.rs b/src/motorcomm_physical_lay
 @@ -159,9 +159,7 @@ pub(crate) const fn link_from_registers(
      control_1000base_t: u16,
      status_1000base_t: u16,
- ) -> Option<Link> {
+ ) -> Option<MacLink> {
 -    if basic_mode_status & management_data_io::BASIC_MODE_STATUS_LINK_STATUS == 0
 -        || basic_mode_control & management_data_io::BASIC_MODE_CONTROL_ISOLATE != 0
 -    {

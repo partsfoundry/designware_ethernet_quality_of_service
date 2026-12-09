@@ -1,6 +1,6 @@
 [package]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.4"
+version = "0.1.0-pre.5"
 edition = "2024"
 rust-version = "1.88"
 description = "Synopsys DesignWare Ethernet QoS (versions 4.x and 5.x) controller logic and its YT8531 PHY: rings, bring-up and descriptors, proven with Kani"
@@ -20,13 +20,17 @@ publish = false     # held until the maintainers decide the first release
 # controller and PHY bring-up sequences behind small traits, and the DMA-coherence probe's verdict. It
 # knows no system-on-chip. Host-tested against a simulated controller; nothing here dereferences a pointer.
 
-# One dependency, `memory_address_kinds`, for the address a device sees the DMA region at. The
-# device-tree walk and the process layout around this driver are the caller's.
+# Two dependencies: `memory_address_kinds`, for the address a device sees the DMA region at, and
+# `ethernet_link_state`, for the link the physical layer device reports and the MAC is started at.
+# The device-tree walk and the process layout around this driver are the caller's.
 
 [dependencies]
 # The type of the address the device sees: a `VirtualDeviceAddress`, so a processor address or a
 # physical one cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
+# The link every Ethernet driver reports: `read_link` gives its `Link`, and `start`,
+# `mac_configuration` and `apply_speed` take its `Up`.
+ethernet_link_state = { version = "0.1.0", git = "https://github.com/partsfoundry/ethernet_link_state", rev = "dccdac9698bea9eaa2db9fb269df5c8be0535153" }
 
 [lints.rust]
 # `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.

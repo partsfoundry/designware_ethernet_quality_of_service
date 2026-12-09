@@ -140,15 +140,15 @@ fn a_link_is_decoded_only_from_what_the_registers_say() {
                     & management_data_io::STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE
                     != 0;
             match link.speed {
-                link::LinkSpeed::OneGigabitPerSecond => {
+                link::LinkSpeed::Thousand => {
                     assert!(gigabit_full || gigabit_half);
                     assert!(link.full_duplex == gigabit_full);
                 }
-                link::LinkSpeed::HundredMegabitsPerSecond => {
+                link::LinkSpeed::Hundred => {
                     assert!(!gigabit_full && !gigabit_half);
                     assert!(common & (management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX | management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR | management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_T4) != 0);
                 }
-                link::LinkSpeed::TenMegabitsPerSecond => {
+                link::LinkSpeed::Ten => {
                     assert!(!gigabit_full && !gigabit_half);
                     assert!(common & (management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX | management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR | management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_T4) == 0);
                     assert!(
