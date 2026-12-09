@@ -3,7 +3,7 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## 0.1.0-pre.5
+## 0.1.0-pre.6
 
 - Breaking: the link is `ethernet_link_state`'s, the vocabulary every Ethernet driver shares, so a
   network stack reads this port's link the way it reads any other's. The crate's own `link::Link`
@@ -18,6 +18,13 @@ sentence beside it.
   - `motorcomm_physical_layer_device::read_link` returns an `ethernet_link_state::Link`:
     `Link::Down` where it returned `None`, and an up link always carries its speed and duplex.
   - `bring_up::Account::link` and `bring_up::BroughtUp::link` are `Option<Up>`.
+
+## 0.1.0-pre.5
+
+- Breaking: a count of bytes puts a quantity word before `_bytes`. The crate-private
+  `queue_bytes`, `receive_queue_bytes` and `transmit_queue_bytes` are now `queue_size_bytes`,
+  `receive_queue_size_bytes` and `transmit_queue_size_bytes` (a queue's size is a fixed dimension
+  of the hardware), and the proof's `region_bytes` is `region_size_bytes`. No value changed.
 
 ## 0.1.0-pre.4
 
