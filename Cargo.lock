@@ -4,10 +4,16 @@ version = 4
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.5"
+version = "0.1.0-pre.6"
 dependencies = [
+ "ethernet_link_state",
  "memory_address_kinds",
 ]
+
+[[package]]
+name = "ethernet_link_state"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
 name = "memory_address_kinds"

@@ -7,12 +7,13 @@
 //! by [`crate::layout`]). Every sequence runs against [`Hardware`], so the host tests run them
 //! against `simulator`'s controller.
 
-use crate::link::{Link, LinkSpeed};
+use crate::link::{LinkSpeed, MacLink, UnsupportedLink};
 use crate::management_data_io::ClockRange;
 use crate::{
     BUFFER_BYTES, DirectMemoryAccessRegion, Hardware, RECEIVE_ENTRIES,
     SizedDirectMemoryAccessRegion, TRANSMIT_ENTRIES, layout, registers,
 };
+use ethernet_link_state::Up;
 use layout::DirectMemoryAccessRegionLayout;
 
 /// Why the controller was not brought up.
@@ -781,19 +782,36 @@ pub(crate) const CONFIGURED_BUS_FIELDS_DO_NOT_OVERLAP: () = assert!(
 /// OpenBSD also sets `JE` (jumbo frames). This does not: a jumbo frame cannot fit a 2048-byte
 /// buffer, would span descriptors, and would be dropped by the data plane's receive anyway, so
 /// accepting it into the queue memory only spends ring slots on frames that are thrown away.
-pub const fn mac_configuration(current: u32, link: Link, loopback: bool) -> u32 {
+///
+/// # Errors
+///
+/// [`UnsupportedLink`] for a speed other than 10, 100 or 1000 Mbit/s, an unknown speed, or an
+/// unknown duplex: the MAC has no setting for any of them.
+pub const fn mac_configuration(
+    current: u32,
+    link: Up,
+    loopback: bool,
+) -> Result<u32, UnsupportedLink> {
+    match MacLink::from_up(link) {
+        Ok(link) => Ok(mac_configuration_word(current, link, loopback)),
+        Err(refused) => Err(refused),
+    }
+}
+
+/// [`mac_configuration`] for a link the MAC runs at.
+pub(crate) const fn mac_configuration_word(current: u32, link: MacLink, loopback: bool) -> u32 {
     let mut configuration = current
         & !(registers::MAC_CONFIGURATION_PORT_SELECT
             | registers::MAC_CONFIGURATION_FAST_ETHERNET_SPEED
             | registers::MAC_CONFIGURATION_FULL_DUPLEX
             | registers::MAC_CONFIGURATION_LOOPBACK_MODE);
     configuration |= match link.speed {
-        LinkSpeed::OneGigabitPerSecond => 0,
-        LinkSpeed::HundredMegabitsPerSecond => {
+        LinkSpeed::Thousand => 0,
+        LinkSpeed::Hundred => {
             registers::MAC_CONFIGURATION_PORT_SELECT
                 | registers::MAC_CONFIGURATION_FAST_ETHERNET_SPEED
         }
-        LinkSpeed::TenMegabitsPerSecond => registers::MAC_CONFIGURATION_PORT_SELECT,
+        LinkSpeed::Ten => registers::MAC_CONFIGURATION_PORT_SELECT,
     };
     if link.full_duplex {
         configuration |= registers::MAC_CONFIGURATION_FULL_DUPLEX;
@@ -811,7 +829,7 @@ pub const fn mac_configuration(current: u32, link: Link, loopback: bool) -> u32 
 
 /// The MAC word's fields share no bit: the speed, duplex and loopback bits the function clears
 /// first, and the five bits the final chain sets; the compiler checks it here, and the mutation
-/// exemption for `mac_configuration` names this constant. A swap inside either group is
+/// exemption for `mac_configuration_word` names this constant. A swap inside either group is
 /// `|`-versus-`^` over disjoint bits; the chain's first swap toggles `configuration` itself, and
 /// `the_mac_word_from_zero_and_from_all_ones` kills it.
 #[allow(dead_code)]
@@ -838,7 +856,22 @@ pub(crate) const MAC_CONFIGURATION_BITS_DO_NOT_OVERLAP: () = assert!(
 
 /// **Start both DMA channels and the MAC** at `link`, OpenBSD's order: receive DMA, transmit DMA,
 /// then the MAC. Nothing moves until the data plane hands the device descriptors.
-pub fn start(hardware: &mut impl Hardware, link: Link, loopback: bool) {
+///
+/// # Errors
+///
+/// [`UnsupportedLink`], as [`mac_configuration`] refuses it, before anything is written.
+pub fn start(
+    hardware: &mut impl Hardware,
+    link: Up,
+    loopback: bool,
+) -> Result<(), UnsupportedLink> {
+    let link = MacLink::from_up(link)?;
+    start_at(hardware, link, loopback);
+    Ok(())
+}
+
+/// [`start`] at a link the MAC runs at.
+pub(crate) fn start_at(hardware: &mut impl Hardware, link: MacLink, loopback: bool) {
     let receive = hardware.read(registers::CHANNEL_RECEIVE_CONTROL_REGISTER);
     hardware.write(
         registers::CHANNEL_RECEIVE_CONTROL_REGISTER,
@@ -852,7 +885,7 @@ pub fn start(hardware: &mut impl Hardware, link: Link, loopback: bool) {
     let configuration = hardware.read(registers::MAC_CONFIGURATION_REGISTER);
     hardware.write(
         registers::MAC_CONFIGURATION_REGISTER,
-        mac_configuration(configuration, link, loopback),
+        mac_configuration_word(configuration, link, loopback),
     );
 }
 
@@ -917,6 +950,19 @@ pub fn stop(hardware: &mut impl Hardware) -> Result<(), Error> {
 mod tests {
     use super::*;
     use crate::simulator::{BUS_CONFIGURATION, Memory, NetworkInterfaceController};
+    use ethernet_link_state::{Duplex, MegabitsPerSecond};
+
+    /// A link up at `megabits_per_second`, at `duplex`; either may be unknown.
+    fn up(megabits_per_second: Option<u32>, duplex: Option<Duplex>) -> Up {
+        Up::new(megabits_per_second.map(MegabitsPerSecond::new), duplex)
+    }
+
+    /// [`mac_configuration`] for a link it accepts.
+    fn mac_configuration_ok(current: u32, link: Up, loopback: bool) -> u32 {
+        mac_configuration(current, link, loopback).expect("a link the MAC runs at")
+    }
+
+    const GIGABIT: Up = Up::new(Some(MegabitsPerSecond::new(1000)), Some(Duplex::Full));
 
     const PHYSICAL_ADDRESS: u64 = 0x4800_0000;
     const STATION_MAC_ADDRESS: StationMacAddress =
@@ -1144,13 +1190,9 @@ mod tests {
 
     #[test]
     fn the_mac_word_selects_speed_and_duplex_and_never_jumbo() {
-        let gigabit = Link {
-            speed: LinkSpeed::OneGigabitPerSecond,
-            full_duplex: true,
-        };
-        let c = mac_configuration(
+        let c = mac_configuration_ok(
             registers::MAC_CONFIGURATION_PORT_SELECT | registers::MAC_CONFIGURATION_LOOPBACK_MODE,
-            gigabit,
+            GIGABIT,
             false,
         );
         assert_eq!(
@@ -1169,14 +1211,7 @@ mod tests {
             0,
             "JE"
         );
-        let c = mac_configuration(
-            0,
-            Link {
-                speed: LinkSpeed::HundredMegabitsPerSecond,
-                full_duplex: false,
-            },
-            true,
-        );
+        let c = mac_configuration_ok(0, up(Some(100), Some(Duplex::Half)), true);
         assert_eq!(
             c & (registers::MAC_CONFIGURATION_PORT_SELECT
                 | registers::MAC_CONFIGURATION_FAST_ETHERNET_SPEED
@@ -1200,14 +1235,7 @@ mod tests {
             STATION_MAC_ADDRESS,
         )
         .unwrap();
-        start(
-            &mut network_interface_controller,
-            Link {
-                speed: LinkSpeed::OneGigabitPerSecond,
-                full_duplex: true,
-            },
-            false,
-        );
+        start(&mut network_interface_controller, GIGABIT, false).unwrap();
         assert!(stop(&mut network_interface_controller).is_ok());
         assert_eq!(
             network_interface_controller.register(registers::CHANNEL_RECEIVE_CONTROL_REGISTER)
@@ -1504,28 +1532,57 @@ mod tests {
     /// bit `mac_configuration` sets is set whatever was there, and nothing else moves.
     #[test]
     fn the_mac_word_from_zero_and_from_all_ones() {
-        let gigabit = Link {
-            speed: LinkSpeed::OneGigabitPerSecond,
-            full_duplex: true,
-        };
-        let ten_half = Link {
-            speed: LinkSpeed::TenMegabitsPerSecond,
-            full_duplex: false,
-        };
-        assert_eq!(mac_configuration(0, gigabit, false), 0x0006_2203);
-        assert_eq!(mac_configuration(u32::MAX, gigabit, false), 0xffff_2fff);
-        assert_eq!(mac_configuration(u32::MAX, ten_half, true), 0xffff_9fff);
+        let ten_half = up(Some(10), Some(Duplex::Half));
+        assert_eq!(mac_configuration_ok(0, GIGABIT, false), 0x0006_2203);
+        assert_eq!(mac_configuration_ok(u32::MAX, GIGABIT, false), 0xffff_2fff);
+        assert_eq!(mac_configuration_ok(u32::MAX, ten_half, true), 0xffff_9fff);
         assert_eq!(
-            mac_configuration(
-                u32::MAX,
-                Link {
-                    speed: LinkSpeed::HundredMegabitsPerSecond,
-                    full_duplex: false
-                },
-                false
-            ),
+            mac_configuration_ok(u32::MAX, up(Some(100), Some(Duplex::Half)), false),
             0xffff_cfff
         );
+    }
+
+    /// The MAC has no setting for a link at any speed but 10, 100 or 1000 Mbit/s, or at an unknown
+    /// speed or duplex: `mac_configuration` refuses each with the link it was given, and `start`
+    /// refuses it before it writes anything.
+    #[test]
+    fn a_link_the_mac_cannot_run_at_is_refused_before_anything_is_written() {
+        for refused in [
+            up(Some(2500), Some(Duplex::Full)),
+            up(Some(10_000), Some(Duplex::Full)),
+            up(Some(0), Some(Duplex::Full)),
+            up(Some(1), Some(Duplex::Half)),
+            up(None, Some(Duplex::Full)),
+            up(Some(1000), None),
+            up(Some(100), None),
+            up(Some(10), None),
+            up(None, None),
+        ] {
+            let error = mac_configuration(0, refused, false).unwrap_err();
+            assert_eq!(error.link(), refused);
+            let mut hardware = Seeded::new(0);
+            assert_eq!(
+                start(&mut hardware, refused, false).map_err(|e| e.link()),
+                Err(refused)
+            );
+            assert!(
+                hardware.writes.is_empty(),
+                "{refused:?} wrote {:?}",
+                hardware.writes
+            );
+        }
+        for (megabits_per_second, duplex) in [
+            (10, Duplex::Half),
+            (10, Duplex::Full),
+            (100, Duplex::Half),
+            (100, Duplex::Full),
+            (1000, Duplex::Half),
+            (1000, Duplex::Full),
+        ] {
+            let link = up(Some(megabits_per_second), Some(duplex));
+            assert!(mac_configuration(0, link, false).is_ok());
+            assert_eq!(start(&mut Seeded::new(0), link, false), Ok(()));
+        }
     }
 
     /// `start` sets the two start bits and `stop` clears them and the MAC's enables, from either
@@ -1533,13 +1590,9 @@ mod tests {
     /// the timeout after writing everything it writes.
     #[test]
     fn start_and_stop_change_only_their_own_bits() {
-        let gigabit = Link {
-            speed: LinkSpeed::OneGigabitPerSecond,
-            full_duplex: true,
-        };
         for (fill, set, cleared) in [(0, 1, 0), (u32::MAX, u32::MAX, 0xffff_fffe)] {
             let mut hardware = Seeded::new(fill);
-            start(&mut hardware, gigabit, false);
+            assert_eq!(start(&mut hardware, GIGABIT, false), Ok(()));
             assert_eq!(
                 hardware.register(registers::CHANNEL_RECEIVE_CONTROL_REGISTER),
                 set

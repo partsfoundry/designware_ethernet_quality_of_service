@@ -563,24 +563,31 @@ fn receive_verdict_strips_the_crc_waits_for_the_device_and_drops_a_length_it_cou
     assert_eq!(receive_verdict(whole | 0x7fff, 1514), ReceiveVerdict::Drop);
 }
 
-/// Each speed answers its rate in megabits per second, and a link holds the speed and duplex it
-/// was made with.
+/// Each speed answers its rate in megabits per second, and each of the six links the MAC runs at
+/// is the shared crate's `Up` at that rate and duplex, and back.
 #[test]
-fn a_link_holds_its_speed_and_duplex_and_each_speed_answers_its_rate() {
-    use crate::link::{Link, LinkSpeed};
-    assert_eq!(LinkSpeed::TenMegabitsPerSecond.megabits_per_second(), 10);
-    assert_eq!(
-        LinkSpeed::HundredMegabitsPerSecond.megabits_per_second(),
-        100
-    );
-    assert_eq!(LinkSpeed::OneGigabitPerSecond.megabits_per_second(), 1000);
-    let half = Link::new(LinkSpeed::HundredMegabitsPerSecond, false);
-    assert_eq!(half.speed, LinkSpeed::HundredMegabitsPerSecond);
-    assert!(!half.full_duplex);
-    let full = Link::new(LinkSpeed::OneGigabitPerSecond, true);
-    assert_eq!(full.speed, LinkSpeed::OneGigabitPerSecond);
-    assert!(full.full_duplex);
-    assert_ne!(half, full);
+fn each_link_the_mac_runs_at_is_the_shared_up_at_its_rate_and_duplex() {
+    use crate::link::{LinkSpeed, MacLink};
+    use ethernet_link_state::{Duplex, MegabitsPerSecond, Up};
+    assert_eq!(LinkSpeed::Ten.megabits_per_second(), 10);
+    assert_eq!(LinkSpeed::Hundred.megabits_per_second(), 100);
+    assert_eq!(LinkSpeed::Thousand.megabits_per_second(), 1000);
+    for speed in [LinkSpeed::Ten, LinkSpeed::Hundred, LinkSpeed::Thousand] {
+        for full_duplex in [false, true] {
+            let link = MacLink { speed, full_duplex };
+            let duplex = if full_duplex {
+                Duplex::Full
+            } else {
+                Duplex::Half
+            };
+            let up = Up::new(
+                Some(MegabitsPerSecond::new(speed.megabits_per_second())),
+                Some(duplex),
+            );
+            assert_eq!(link.up(), up);
+            assert_eq!(MacLink::from_up(up), Ok(link));
+        }
+    }
 }
 
 /// Both channels' start bits.
@@ -1127,4 +1134,64 @@ fn another_layout_keeps_the_ring_pages_and_sizes_the_buffers() {
     assert_eq!(Uneven::DIRECT_MEMORY_ACCESS_REGION_BYTES, 0x4800);
     assert_eq!(Uneven::DIRECT_MEMORY_ACCESS_REGION_PAGES, 5, "rounded up");
     assert_eq!(layout::MAXIMUM_RING_ENTRIES, 256);
+}
+
+/// A refused link says what the port runs at and what it was given, and the physical layer
+/// device's refusal gives the same message with the refusal as its source.
+#[test]
+fn a_refused_link_says_what_it_was_given() {
+    use crate::motorcomm_physical_layer_device::{ApplySpeedError, apply_speed};
+    use crate::simulator::{PHYSICAL_LAYER_DEVICE_SETTINGS, PhysicalLayerDevice};
+    use core::error::Error as _;
+    use ethernet_link_state::{Duplex, MegabitsPerSecond, Up};
+    let refused = |speed: Option<u32>, duplex| {
+        let link = Up::new(speed.map(MegabitsPerSecond::new), duplex);
+        network_interface_controller::mac_configuration(0, link, false).unwrap_err()
+    };
+    let prefix = "the port runs only at 10, 100 or 1000 Mbit/s with a known duplex; the link is ";
+    for (error, rest) in [
+        (
+            refused(Some(2500), Some(Duplex::Full)),
+            "2500 Mbit/s, full duplex",
+        ),
+        (
+            refused(Some(2500), Some(Duplex::Half)),
+            "2500 Mbit/s, half duplex",
+        ),
+        (
+            refused(None, Some(Duplex::Full)),
+            "at an unknown speed, full duplex",
+        ),
+        (refused(Some(1000), None), "1000 Mbit/s, duplex unknown"),
+    ] {
+        assert_eq!(error.to_string(), std::format!("{prefix}{rest}"));
+    }
+    let link = Up::new(Some(MegabitsPerSecond::new(2500)), Some(Duplex::Full));
+    let mut physical_layer_device = PhysicalLayerDevice::yt8531_at_1800_millivolts();
+    let error = apply_speed(
+        &mut physical_layer_device,
+        0,
+        &PHYSICAL_LAYER_DEVICE_SETTINGS,
+        link,
+    )
+    .unwrap_err();
+    assert!(matches!(error, ApplySpeedError::UnsupportedLink(_)));
+    assert_eq!(
+        error.to_string(),
+        std::format!("{prefix}2500 Mbit/s, full duplex")
+    );
+    assert_eq!(
+        error.source().map(std::string::ToString::to_string),
+        Some(error.to_string())
+    );
+    let timeout = management_data_io::Error::Timeout {
+        physical_layer_device_bus_address: 3,
+        register: 0x1f,
+    };
+    let error = ApplySpeedError::ManagementDataIo(timeout);
+    assert_eq!(error.to_string(), timeout.to_string());
+    assert_eq!(
+        error.source().map(std::string::ToString::to_string),
+        Some(timeout.to_string())
+    );
 }

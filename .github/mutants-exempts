@@ -38,5 +38,5 @@ src/network_interface_controller.rs: replace | with ^ in program_system_bus_mode
 src/network_interface_controller.rs: replace | with ^ in program_channel_bursts (5 mutants) # the field was cleared from the word read back and the value is taken through the same mask, so they share no bit for every input; share no bit (asserted in CONFIGURED_BUS_FIELDS_DO_NOT_OVERLAP); the burst field taken through its mask and the buffer size inside its own field share no bit (asserted in CONFIGURED_BUS_FIELDS_DO_NOT_OVERLAP)
 src/network_interface_controller.rs: replace + with - in program_descriptor_rings # RECEIVE_RING is zero (asserted in layout.rs), so adding and subtracting it agree
 src/network_interface_controller.rs: replace | with ^ in configure_at # the pause time and the enable share no bit (asserted in CONFIGURED_BUS_FIELDS_DO_NOT_OVERLAP)
-src/network_interface_controller.rs: replace | with ^ in mac_configuration (8 mutants) # share no bit (asserted beside it, MAC_CONFIGURATION_BITS_DO_NOT_OVERLAP)
+src/network_interface_controller.rs: replace | with ^ in mac_configuration_word (8 mutants) # share no bit (asserted beside it, MAC_CONFIGURATION_BITS_DO_NOT_OVERLAP)
 src/registers.rs: replace << with >> (9 mutants) # 1 << 0 and 1 >> 0 are both 1
