@@ -9,10 +9,10 @@ sentence beside it.
   network stack reads this port's link the way it reads any other's. The crate's own `link::Link`
   and `link::LinkSpeed` leave its interface.
   - `network_interface_controller::mac_configuration` and `start` take an
-    `ethernet_link_state::Up`. Each refuses a link the media access control (MAC) has no setting for (a speed other
-    than 10, 100 or 1000 Mbit/s, an unknown speed, or an unknown duplex) with the new
-    `link::UnsupportedLink`, which carries the refused link. `start` refuses before it writes
-    anything.
+    `ethernet_link_state::Up`. Each refuses a link the media access control (MAC) has no setting
+    for (a speed other than 10, 100 or 1000 Mbit/s, an unknown speed, or an unknown duplex) with
+    the new `link::UnsupportedLink`, which carries the refused link. `start` refuses before it
+    writes anything.
   - `motorcomm_physical_layer_device::apply_speed` takes an `Up` too, and returns the new
     `ApplySpeedError`: `UnsupportedLink` before any management data input/output (MDIO)
     transaction, or `ManagementDataIo`.
