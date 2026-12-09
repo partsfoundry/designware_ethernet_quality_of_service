@@ -30,7 +30,7 @@ publish = false     # held until the maintainers decide the first release
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
 # The link every Ethernet driver reports: `read_link` gives its `Link`, and `start`,
 # `mac_configuration` and `apply_speed` take its `Up`.
-ethernet_link_state = { version = "0.1.0", git = "https://github.com/partsfoundry/ethernet_link_state", rev = "dccdac9698bea9eaa2db9fb269df5c8be0535153" }
+ethernet_link_state = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/ethernet_link_state", rev = "d608c86cd4e83bc9c24069e0b15bbb4b4295e133" }
 
 [lints.rust]
 # `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.

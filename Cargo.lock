@@ -12,8 +12,8 @@ dependencies = [
 
 [[package]]
 name = "ethernet_link_state"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=dccdac9698bea9eaa2db9fb269df5c8be0535153#dccdac9698bea9eaa2db9fb269df5c8be0535153"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
 name = "memory_address_kinds"
