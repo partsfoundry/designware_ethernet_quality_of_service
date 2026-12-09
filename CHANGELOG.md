@@ -3,6 +3,13 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## 0.1.0-pre.5
+
+- Breaking: a count of bytes puts a quantity word before `_bytes`. The crate-private
+  `queue_bytes`, `receive_queue_bytes` and `transmit_queue_bytes` are now `queue_size_bytes`,
+  `receive_queue_size_bytes` and `transmit_queue_size_bytes` (a queue's size is a fixed dimension
+  of the hardware), and the proof's `region_bytes` is `region_size_bytes`. No value changed.
+
 ## 0.1.0-pre.4
 
 - Breaking: two names say what they are. `layout::RegionLayout` is now
