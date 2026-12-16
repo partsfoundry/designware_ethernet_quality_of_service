@@ -4,10 +4,12 @@ The defect: the command word no longer reduces the register address to five bits
 
 Expected to fail: the harness's check that the PHY address field equals the PHY address masked to five bits, on any register address with a bit above bit 4.
 
+Region: 1 src/management_data_io.rs command_word sha256:41c40135291e021fd239bd2491f88ab96de0bf75c36f23c9dc9f935e12207dae
+
 diff --git a/src/management_data_io.rs b/src/management_data_io.rs
 --- a/src/management_data_io.rs
 +++ b/src/management_data_io.rs
-@@ -261,7 +261,7 @@
+@@ -298,7 +298,7 @@
      ((clock_range.field() & CLOCK_RANGE_FIELD_MASK) << CLOCK_RANGE_SHIFT)
          | (((physical_layer_device_bus_address & 0x1f) as u32)
              << PHYSICAL_LAYER_DEVICE_BUS_ADDRESS_SHIFT)
