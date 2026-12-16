@@ -4,10 +4,12 @@ The defect: `classify` no longer looks at the fatal bus error bit first, so a fr
 
 Expected to fail: the harness's check that a fatal bus error in the status word gives the bus error verdict.
 
+Region: 1 src/cache_coherence.rs classify sha256:e1de8e7b549c260996bfbd2da78cc8e229742ebf81c312ff1586148091ec9d62
+
 diff --git a/src/cache_coherence.rs b/src/cache_coherence.rs
 --- a/src/cache_coherence.rs
 +++ b/src/cache_coherence.rs
-@@ -162,9 +162,6 @@
+@@ -220,9 +220,6 @@
  /// **Compare the two accounts.**
  pub fn classify(observation: &Observation) -> Verdict {
      let status = observation.status;
