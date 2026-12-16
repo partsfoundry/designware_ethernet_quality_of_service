@@ -1,2 +1,0 @@
-# Job budgets in minutes, one raise per line with its reason; a raise without a reason is refused.
-# The default is 20 minutes. A repository may raise a budget further, with a reason, in its own copy.
