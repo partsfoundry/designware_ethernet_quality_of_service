@@ -316,7 +316,7 @@ fn the_verdict_strips_the_crc_and_refuses_what_the_device_could_not_mean() {
 }
 
 #[test]
-fn descriptor_words_put_ownership_in_the_high_word_of_the_second_store() {
+fn descriptor_words_put_ownership_in_descriptor_word_3() {
     let [a, b] = receive_descriptor_words(0x1_2345_6000);
     assert_eq!(a, 0x1_2345_6000);
     assert_eq!(
@@ -471,7 +471,7 @@ fn the_largest_frame_is_sent_and_a_full_ring_says_so_in_advance() {
 /// A data plane started a second time, after the controller was stopped, reset and programmed
 /// again, picks up at slot 0 with the device and not where the first run's cursors stopped.
 #[test]
-fn a_second_start_after_a_reset_receives_and_transmits_from_slot_0() {
+fn a_restart_after_a_reset_receives_and_transmits_from_slot_0() {
     let mut network_interface_controller =
         NetworkInterfaceController::new(PHYSICAL_ADDRESS, Memory::coherent(PHYSICAL_ADDRESS));
     let mut data_plane = started(&mut network_interface_controller);
