@@ -468,7 +468,7 @@ fn program_channel_bursts(hardware: &mut impl Hardware, bus: &BusConfiguration) 
             | (bus.transmit_channel_burst_beats
                 << registers::CHANNEL_TRANSMIT_CONTROL_PROGRAMMABLE_BURST_BEATS_SHIFT)
                 & registers::CHANNEL_TRANSMIT_CONTROL_PROGRAMMABLE_BURST_BEATS_MASK
-            | registers::CHANNEL_TRANSMIT_CONTROL_OPERATE_ON_SECOND_PACKET,
+            | registers::CHANNEL_TRANSMIT_CONTROL_FETCH_NEXT_DESCRIPTOR_BEFORE_STATUS,
     );
     // The buffer size is written, not inherited (OpenBSD inherits it): a size left by firmware is
     // a fact about whoever ran last, and the device writes a frame up to it.
@@ -759,7 +759,7 @@ pub(crate) const CONFIGURED_BUS_FIELDS_DO_NOT_OVERLAP: () = assert!(
                 | registers::DIRECT_MEMORY_ACCESS_SYSTEM_BUS_MODE_BURST_32_BEATS_PERMITTED)
             == 0
         && registers::CHANNEL_TRANSMIT_CONTROL_PROGRAMMABLE_BURST_BEATS_MASK
-            & registers::CHANNEL_TRANSMIT_CONTROL_OPERATE_ON_SECOND_PACKET
+            & registers::CHANNEL_TRANSMIT_CONTROL_FETCH_NEXT_DESCRIPTOR_BEFORE_STATUS
             == 0
         && registers::CHANNEL_RECEIVE_CONTROL_PROGRAMMABLE_BURST_BEATS_MASK
             & (registers::CHANNEL_RECEIVE_CONTROL_BUFFER_SIZE_BYTES_MASK

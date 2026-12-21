@@ -750,7 +750,7 @@ mod tests {
     }
 
     #[test]
-    fn a_link_that_dropped_and_came_back_reads_up_on_the_second_read() {
+    fn a_link_that_dropped_and_came_back_reads_up_after_the_latch_clears() {
         let mut physical_layer_device = Latched {
             registers: [0; 32],
             link_now: true,

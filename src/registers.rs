@@ -328,11 +328,13 @@ pub(crate) const CHANNEL_TRANSMIT_CONTROL_REGISTER: u32 = 0x1104;
 #[doc(alias = "start transmission")]
 #[doc(alias = "GMAC_CHAN_TX_CONTROL_ST")]
 pub(crate) const CHANNEL_TRANSMIT_CONTROL_START_TRANSMISSION: u32 = 1 << 0;
-/// **Operate on second packet** (`GMAC_CHAN_TX_CONTROL_OSP`, `dwqereg.h`): fetch the next
-/// descriptor before the status of this one is written.
+/// **Fetch the next descriptor before the status of this one is written**, the source's
+/// "operate on second packet" (`GMAC_CHAN_TX_CONTROL_OSP`, `dwqereg.h`).
+#[doc(alias = "fetch the next descriptor before the status of this one is written")]
 #[doc(alias = "operate on second packet")]
 #[doc(alias = "GMAC_CHAN_TX_CONTROL_OSP")]
-pub(crate) const CHANNEL_TRANSMIT_CONTROL_OPERATE_ON_SECOND_PACKET: u32 = 1 << 4;
+#[doc(alias = "CHANNEL_TRANSMIT_CONTROL_OPERATE_ON_SECOND_PACKET")]
+pub(crate) const CHANNEL_TRANSMIT_CONTROL_FETCH_NEXT_DESCRIPTOR_BEFORE_STATUS: u32 = 1 << 4;
 /// **Transmit programmable burst length shift** (`GMAC_CHAN_TX_CONTROL_PBL_SHIFT`, `dwqereg.h`).
 #[doc(alias = "transmit programmable burst length shift")]
 #[doc(alias = "GMAC_CHAN_TX_CONTROL_PBL_SHIFT")]
@@ -569,7 +571,7 @@ mod tests {
         assert_eq!(
             [
                 CHANNEL_CONTROL_EIGHT_TIMES_PROGRAMMABLE_BURST_BEATS,
-                CHANNEL_TRANSMIT_CONTROL_OPERATE_ON_SECOND_PACKET
+                CHANNEL_TRANSMIT_CONTROL_FETCH_NEXT_DESCRIPTOR_BEFORE_STATUS
             ],
             [0x1_0000, 0x10]
         );

@@ -860,7 +860,7 @@ mod tests {
     /// The region is zeroed, the whole of it: a word the probe or a previous wiring left behind
     /// would read as a received frame.
     #[test]
-    fn the_region_is_zeroed_to_its_last_word() {
+    fn the_region_is_zeroed_through_its_end() {
         let mut p = port(Memory::coherent(REGION), Some(GIGABIT));
         let last = layout::DIRECT_MEMORY_ACCESS_REGION_BYTES - 8;
         p.with(|r, _| {
