@@ -4,7 +4,7 @@ version = "0.1.0-pre.6"
 edition = "2024"
 rust-version = "1.88"
 description = "Synopsys DesignWare Ethernet QoS (versions 4.x and 5.x) controller logic and its YT8531 PHY: rings, bring-up and descriptors, proven with Kani"
-license = "(MIT OR Apache-2.0) AND ISC AND BSD-2-Clause"
+license = "(MIT OR Apache-2.0) AND ISC"
 repository = "https://github.com/partsfoundry/designware_ethernet_quality_of_service"
 documentation = "https://docs.rs/designware_ethernet_quality_of_service"
 readme = "README.md"
@@ -20,17 +20,21 @@ publish = false     # held until the maintainers decide the first release
 # controller and PHY bring-up sequences behind small traits, and the DMA-coherence probe's verdict. It
 # knows no system-on-chip. Host-tested against a simulated controller; nothing here dereferences a pointer.
 
-# Two dependencies: `memory_address_kinds`, for the address a device sees the DMA region at, and
-# `ethernet_link_state`, for the link the physical layer device reports and the MAC is started at.
-# The device-tree walk and the process layout around this driver are the caller's.
+# Three dependencies: `memory_address_kinds`, for the address a device sees the DMA region at,
+# `ethernet_link_state`, for the link the physical layer device reports and the MAC is started at,
+# and `ethernet_physical_layer_device`, for the shared physical layer device registers and link
+# decode. The device-tree walk and the process layout around this driver are the caller's.
 
 [dependencies]
 # The type of the address the device sees: a `VirtualDeviceAddress`, so a processor address or a
 # physical one cannot stand in for it.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
-# The link every Ethernet driver reports: `read_link` gives its `Link`, and `start`,
-# `mac_configuration` and `apply_speed` take its `Up`.
+# The link every Ethernet driver reports: `ethernet_physical_layer_device::read_link` gives its
+# `Link`, and `start`, `mac_configuration` and `apply_speed` take its `Up`.
 ethernet_link_state = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/ethernet_link_state", rev = "d608c86cd4e83bc9c24069e0b15bbb4b4295e133" }
+# The shared physical layer device registers, register types, management data input/output (MDIO)
+# trait and link decode; the driver takes them from `ethernet_physical_layer_device`.
+ethernet_physical_layer_device = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/ethernet_physical_layer_device", rev = "d43779e1ba9a5c2d91fb624ee869cce999e189b3" }
 
 [lints.rust]
 # `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.

@@ -2,7 +2,7 @@
 
 [![check](https://github.com/partsfoundry/designware_ethernet_quality_of_service/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/designware_ethernet_quality_of_service/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/partsfoundry/designware_ethernet_quality_of_service/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/designware_ethernet_quality_of_service/actions/workflows/proofs.yml?query=branch%3Amain)
-[![license](https://img.shields.io/badge/license-%28MIT%20OR%20Apache--2.0%29%20AND%20ISC%20AND%20BSD--2--Clause-blue.svg)](https://github.com/partsfoundry/designware_ethernet_quality_of_service#license)
+[![license](https://img.shields.io/badge/license-%28MIT%20OR%20Apache--2.0%29%20AND%20ISC-blue.svg)](https://github.com/partsfoundry/designware_ethernet_quality_of_service#license)
 [![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/designware_ethernet_quality_of_service/blob/main/Cargo.toml)
 
 This crate drives the Synopsys `DesignWare` Ethernet `QoS` (quality of service) controller, versions 4.x and 5.x.
@@ -115,10 +115,9 @@ Six Kani harnesses, in `src/proofs.rs`:
   redundancy check), it fits the receive buffer.
 - `every_ring_offset_is_inside_the_region`: for every index, each descriptor and buffer offset
   lies inside its own part of the DMA region.
-- `a_link_is_decoded_only_from_what_the_registers_say`: for every value of the six clause 22
-  registers the decode reads, it returns a link only when the status bit is up and the physical layer device is not
-  isolated. With autonegotiation on, it returns one only when autonegotiation is complete, at a
-  speed and duplex both ends advertise; with it off, at the forced duplex.
+- `every_ring_offset_is_inside_the_region_at_the_extreme_sizes`: for every index, each
+  descriptor and buffer offset lies inside its own part of the DMA region at the smallest and
+  largest ring sizes, each beside the other and beside itself.
 - `a_transmit_descriptor_keeps_its_length_inside_its_fields`: for every buffer address and length,
   the transmit descriptor carries the address untouched, the device owns it, it is the first and
   last segment, and the length fits its two fields without reaching a flag bit.
@@ -129,6 +128,8 @@ Six Kani harnesses, in `src/proofs.rs`:
 - `a_coherent_verdict_needs_every_account_to_agree`: for every observation, a fatal bus error gives
   the bus error verdict, and the coherent verdict needs the receive descriptor handed back, the
   payload to match the probe frame and the delivered length to be the probe's.
+
+The link decode's proof and its falsification patch are in `ethernet_physical_layer_device`.
 
 ### Running the proofs
 
@@ -204,6 +205,5 @@ Rust 1.88. To check it, run `rustup toolchain install 1.88 --profile minimal`, t
 
 You may use this crate under the MIT license (LICENSE-MIT) or the Apache License, version 2.0
 (LICENSE-APACHE), at your option. Parts adapt OpenBSD's `dwqe` and `ytphy` drivers under the
-Internet Systems Consortium (ISC) license, and the physical layer device's link decoding
-(`motorcomm_physical_layer_device`) adapts `ukphy_status` (OpenBSD's `sys/dev/mii/ukphy_subr.c`)
-under the NetBSD Foundation's BSD-2-Clause license. Both notices are in `src/lib.rs`.
+Internet Systems Consortium (ISC) license. The Internet Systems Consortium (ISC) notice is in
+`src/lib.rs`.

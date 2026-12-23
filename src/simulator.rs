@@ -366,6 +366,7 @@ pub(crate) struct PhysicalLayerDevice {
     registers: [u16; 32],
     extended: BTreeMap<u16, u16>,
     link: Option<MacLink>,
+    link_without_duplex: bool,
 }
 
 impl PhysicalLayerDevice {
@@ -405,6 +406,7 @@ impl PhysicalLayerDevice {
             registers,
             extended,
             link: None,
+            link_without_duplex: false,
         }
     }
     /// Set a clause 22 register directly.
@@ -422,6 +424,15 @@ impl PhysicalLayerDevice {
     /// Plug a cable in, or pull it out.
     pub(crate) fn set_link(&mut self, link: Option<MacLink>) {
         self.link = link;
+    }
+    /// Present a 1000BASE-X-only link, which the shared decode reports at 1000 Mbit/s with no
+    /// duplex and the MAC refuses.
+    pub(crate) fn set_link_without_duplex(&mut self) {
+        self.link = Some(MacLink {
+            speed: LinkSpeed::Thousand,
+            full_duplex: true,
+        });
+        self.link_without_duplex = true;
     }
 }
 
@@ -447,8 +458,12 @@ impl ManagementDataIo for PhysicalLayerDevice {
                 link | management_data_io::BASIC_MODE_STATUS_EXTENDED_STATUS
             }
             management_data_io::EXTENDED_STATUS_REGISTER => {
-                management_data_io::EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
-                    | management_data_io::EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX
+                if self.link_without_duplex {
+                    0x8000
+                } else {
+                    management_data_io::EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
+                        | management_data_io::EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX
+                }
             }
             management_data_io::AUTONEGOTIATION_ADVERTISEMENT_REGISTER => {
                 management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX

@@ -24,7 +24,8 @@ use crate::{
     DirectMemoryAccessRegion, Hardware, RECEIVE_ENTRIES, SizedDirectMemoryAccessRegion,
     TRANSMIT_ENTRIES, Tails, layout, management_data_io, registers,
 };
-use ethernet_link_state::Up;
+use ethernet_link_state::{Link, Up};
+use ethernet_physical_layer_device::PhysicalLayerDeviceBusAddress;
 
 /// **What the bring-up drives**: the controller's register window (the [`Hardware`] it is), its
 /// DMA region with the tail registers beside it, and a clock. A kernel half implements it over its
@@ -455,6 +456,13 @@ fn bring_up_physical_layer_device(
     Ok(())
 }
 
+/// The standard's five-bit bus address for `device`, masked as the MDIO command word masks it,
+/// so a caller's out-of-range number still names the device the bus reached before and no new
+/// refusal exists.
+fn physical_layer_device_bus_address(device: u8) -> PhysicalLayerDeviceBusAddress {
+    PhysicalLayerDeviceBusAddress::new(device & 0x1f).expect("masked to the standard's five bits")
+}
+
 /// Restart autonegotiation, wait up to [`LINK_WAIT_MILLISECONDS`] for a link, and start the
 /// controller at its speed. `None` when no link came up.
 fn wait_for_link(
@@ -473,15 +481,20 @@ fn wait_for_link(
     .map_err(Error::ManagementDataIo)?;
     let started = port.now_microseconds();
     let link = loop {
-        if let Some(l) = motorcomm_physical_layer_device::read_mac_link(
+        let resolved = match ethernet_physical_layer_device::read_link(
             &mut management_data_io::Bus::with_clock_range(
                 &mut *port,
                 inputs.bus_configuration.management_data_io_clock_range,
             ),
-            device,
+            physical_layer_device_bus_address(device),
         )
         .map_err(Error::ManagementDataIo)?
         {
+            Link::Down => None,
+            Link::Up(up) => MacLink::from_up(up).ok(),
+            _ => None,
+        };
+        if let Some(l) = resolved {
             break Some(l);
         }
         if port.now_microseconds().saturating_sub(started) >= LINK_WAIT_MILLISECONDS * 1000 {
@@ -663,6 +676,37 @@ mod tests {
                 & registers::MAC_CONFIGURATION_TRANSMITTER_ENABLE,
             0
         );
+    }
+
+    /// A link the MAC cannot run at is no link yet, however long the wait: the whole bound runs out
+    /// and the transmitter stays disabled.
+    #[test]
+    fn a_link_the_mac_cannot_run_at_is_no_link_yet_and_waits_the_bound() {
+        let mut p = port(Memory::coherent(REGION), Some(GIGABIT));
+        p.physical_layer_device.set_link_without_duplex();
+        let mut account = Account::default();
+        assert_eq!(
+            bring_up_with_motorcomm_yt8531(&mut p, &inputs(), &mut account),
+            Ok(BroughtUp {
+                station_mac_address: STATION,
+                link: None
+            })
+        );
+        assert_eq!(account.link, None);
+        assert!(account.link_wait_milliseconds >= LINK_WAIT_MILLISECONDS);
+        assert_eq!(
+            p.register(registers::MAC_CONFIGURATION_REGISTER)
+                & registers::MAC_CONFIGURATION_TRANSMITTER_ENABLE,
+            0
+        );
+    }
+
+    /// The bus address is masked as the MDIO command word masks it: 33 names the device 1 named,
+    /// and 63 names the device 31 named.
+    #[test]
+    fn an_out_of_range_bus_address_is_masked_as_the_command_word_masks_it() {
+        assert_eq!(physical_layer_device_bus_address(33).get(), 1);
+        assert_eq!(physical_layer_device_bus_address(0x3f).get(), 31);
     }
 
     /// A machine whose DMA does not see the CPU's writes is refused at the probe, and the account

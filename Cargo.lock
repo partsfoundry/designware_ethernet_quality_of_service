@@ -7,6 +7,7 @@ name = "designware_ethernet_quality_of_service"
 version = "0.1.0-pre.6"
 dependencies = [
  "ethernet_link_state",
+ "ethernet_physical_layer_device",
  "memory_address_kinds",
 ]
 
@@ -14,6 +15,14 @@ dependencies = [
 name = "ethernet_link_state"
 version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
+
+[[package]]
+name = "ethernet_physical_layer_device"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=d43779e1ba9a5c2d91fb624ee869cce999e189b3#d43779e1ba9a5c2d91fb624ee869cce999e189b3"
+dependencies = [
+ "ethernet_link_state",
+]
 
 [[package]]
 name = "memory_address_kinds"
