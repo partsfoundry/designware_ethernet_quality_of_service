@@ -14,7 +14,7 @@ use std::vec;
 use std::vec::Vec;
 
 use crate::link::{LinkSpeed, MacLink};
-use crate::management_data_io::{self, ManagementDataIo};
+use crate::management_data_io;
 use crate::motorcomm_physical_layer_device::{PadDriveStrength, Settings, SettingsSource};
 use crate::network_interface_controller::{self as controller, BusConfiguration, Identity};
 use crate::{
@@ -24,6 +24,14 @@ use crate::{
     TRANSMIT_DESCRIPTOR_WORD_2_BUFFER_1_LENGTH_BYTES_MASK,
     TRANSMIT_DESCRIPTOR_WORD_2_INTERRUPT_ON_COMPLETION, TRANSMIT_DESCRIPTOR_WORD_3_OWNED_BY_DEVICE,
     Tails, layout, motorcomm_physical_layer_device, registers,
+};
+use ethernet_physical_layer_device::{
+    AUTONEGOTIATION_ADVERTISEMENT_REGISTER, AUTONEGOTIATION_LINK_PARTNER_ABILITY_REGISTER,
+    AutonegotiationAdvertisement, AutonegotiationLinkPartnerAbility, BASIC_MODE_CONTROL_REGISTER,
+    BASIC_MODE_STATUS_REGISTER, BasicModeControl, BasicModeStatus, CONTROL_1000BASE_T_REGISTER,
+    ClauseTwentyTwoRegister, Control1000BaseT, EXTENDED_STATUS_REGISTER, ExtendedStatus,
+    ManagementDataIo, PHYSICAL_LAYER_DEVICE_ID_1_REGISTER, PHYSICAL_LAYER_DEVICE_ID_2_REGISTER,
+    PhysicalLayerDeviceBusAddress, STATUS_1000BASE_T_REGISTER, Status1000BaseT,
 };
 use memory_address_kinds::VirtualDeviceAddress;
 
@@ -374,10 +382,10 @@ impl PhysicalLayerDevice {
     /// each one cleared.
     pub(crate) fn yt8531_at_1800_millivolts() -> PhysicalLayerDevice {
         let mut registers = [0; 32];
-        registers[management_data_io::PHYSICAL_LAYER_DEVICE_ID_1_REGISTER as usize] =
+        registers[PHYSICAL_LAYER_DEVICE_ID_1_REGISTER.get() as usize] =
             (motorcomm_physical_layer_device::MOTORCOMM_YT8531_PHYSICAL_LAYER_DEVICE_ID >> 16)
                 as u16;
-        registers[management_data_io::PHYSICAL_LAYER_DEVICE_ID_2_REGISTER as usize] =
+        registers[PHYSICAL_LAYER_DEVICE_ID_2_REGISTER.get() as usize] =
             motorcomm_physical_layer_device::MOTORCOMM_YT8531_PHYSICAL_LAYER_DEVICE_ID as u16;
         let mut extended = BTreeMap::new();
         extended.insert(
@@ -400,8 +408,9 @@ impl PhysicalLayerDevice {
             motorcomm_physical_layer_device::EXTENDED_PAD_DRIVE_STRENGTH_REGISTER,
             0xffff,
         );
-        registers[management_data_io::BASIC_MODE_CONTROL_REGISTER as usize] =
-            management_data_io::BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE;
+        registers[BASIC_MODE_CONTROL_REGISTER.get() as usize] = BasicModeControl::from_bits(0)
+            .with_autonegotiation(true)
+            .to_bits();
         PhysicalLayerDevice {
             registers,
             extended,
@@ -437,93 +446,103 @@ impl PhysicalLayerDevice {
 }
 
 impl ManagementDataIo for PhysicalLayerDevice {
+    type Error = management_data_io::Error;
+
     fn read(
         &mut self,
-        _physical_layer_device_bus_address: u8,
-        register: u8,
+        _physical_layer_device_bus_address: PhysicalLayerDeviceBusAddress,
+        register: ClauseTwentyTwoRegister,
     ) -> Result<u16, management_data_io::Error> {
-        let register = register & 0x1f;
-        Ok(match register {
-            motorcomm_physical_layer_device::EXTENDED_REGISTER_DATA_PORT => self.extended(
-                self.registers
-                    [motorcomm_physical_layer_device::EXTENDED_REGISTER_BUS_ADDRESS_PORT as usize],
-            ),
-            management_data_io::BASIC_MODE_STATUS_REGISTER => {
-                let link = if self.link.is_some() {
-                    management_data_io::BASIC_MODE_STATUS_LINK_STATUS
-                        | management_data_io::BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE
-                } else {
-                    0
-                };
-                link | management_data_io::BASIC_MODE_STATUS_EXTENDED_STATUS
-            }
-            management_data_io::EXTENDED_STATUS_REGISTER => {
-                if self.link_without_duplex {
-                    0x8000
-                } else {
-                    management_data_io::EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX
-                        | management_data_io::EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX
-                }
-            }
-            management_data_io::AUTONEGOTIATION_ADVERTISEMENT_REGISTER => {
-                management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX
-                    | management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR
-                    | management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX
-                    | management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T
-            }
-            management_data_io::AUTONEGOTIATION_LINK_PARTNER_ABILITIES_REGISTER => {
-                self.link.map_or(0, |l| match l.speed {
-                    LinkSpeed::Thousand => 0,
-                    LinkSpeed::Hundred if l.full_duplex => {
-                        management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX
-                    }
-                    LinkSpeed::Hundred => management_data_io::AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR,
-                    LinkSpeed::Ten if l.full_duplex => {
-                        management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX
-                    }
-                    LinkSpeed::Ten => management_data_io::AUTONEGOTIATION_LINK_PARTNER_10BASE_T,
-                })
-            }
-            management_data_io::CONTROL_1000BASE_T_REGISTER => {
-                management_data_io::CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX
-                    | management_data_io::CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX
-            }
-            management_data_io::STATUS_1000BASE_T_REGISTER => match self.link {
-                Some(MacLink {
-                    speed: LinkSpeed::Thousand,
-                    full_duplex: true,
-                }) => management_data_io::STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE,
-                Some(MacLink {
-                    speed: LinkSpeed::Thousand,
-                    full_duplex: false,
-                }) => management_data_io::STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE,
-                _ => 0,
-            },
-            r => self.registers[r as usize],
-        })
-    }
-    fn write(
-        &mut self,
-        _physical_layer_device_bus_address: u8,
-        register: u8,
-        value: u16,
-    ) -> Result<(), management_data_io::Error> {
-        let register = register & 0x1f;
-        match register {
-            motorcomm_physical_layer_device::EXTENDED_REGISTER_DATA_PORT => {
-                self.extended.insert(
+        Ok(
+            if register.get() == motorcomm_physical_layer_device::EXTENDED_REGISTER_DATA_PORT {
+                self.extended(
                     self.registers
                         [motorcomm_physical_layer_device::EXTENDED_REGISTER_BUS_ADDRESS_PORT
                             as usize],
-                    value,
-                );
+                )
+            } else {
+                match register {
+                    BASIC_MODE_STATUS_REGISTER => {
+                        let link = if self.link.is_some() {
+                            0x0004 | 0x0020 | 0x0100
+                        } else {
+                            0x0100
+                        };
+                        BasicModeStatus::from_bits(link).to_bits()
+                    }
+                    EXTENDED_STATUS_REGISTER => {
+                        let extended = if self.link_without_duplex {
+                            0x8000
+                        } else {
+                            0x3000
+                        };
+                        ExtendedStatus::from_bits(extended).to_bits()
+                    }
+                    AUTONEGOTIATION_ADVERTISEMENT_REGISTER => {
+                        AutonegotiationAdvertisement::from_bits(0)
+                            .with_100base_tx_full_duplex(true)
+                            .with_100base_tx_half_duplex(true)
+                            .with_10base_t_full_duplex(true)
+                            .with_10base_t_half_duplex(true)
+                            .to_bits()
+                    }
+                    AUTONEGOTIATION_LINK_PARTNER_ABILITY_REGISTER => {
+                        AutonegotiationLinkPartnerAbility::from_bits(self.link.map_or(0, |l| {
+                            match l.speed {
+                                LinkSpeed::Thousand => 0,
+                                LinkSpeed::Hundred if l.full_duplex => 0x0100,
+                                LinkSpeed::Hundred => 0x0080,
+                                LinkSpeed::Ten if l.full_duplex => 0x0040,
+                                LinkSpeed::Ten => 0x0020,
+                            }
+                        }))
+                        .to_bits()
+                    }
+                    CONTROL_1000BASE_T_REGISTER => Control1000BaseT::from_bits(0)
+                        .with_1000base_t_full_duplex(true)
+                        .with_1000base_t_half_duplex(true)
+                        .to_bits(),
+                    STATUS_1000BASE_T_REGISTER => {
+                        let status = match self.link {
+                            Some(MacLink {
+                                speed: LinkSpeed::Thousand,
+                                full_duplex: true,
+                            }) => 0x0800,
+                            Some(MacLink {
+                                speed: LinkSpeed::Thousand,
+                                full_duplex: false,
+                            }) => 0x0400,
+                            _ => 0,
+                        };
+                        Status1000BaseT::from_bits(status).to_bits()
+                    }
+                    r => self.registers[r.get() as usize],
+                }
+            },
+        )
+    }
+    fn write(
+        &mut self,
+        _physical_layer_device_bus_address: PhysicalLayerDeviceBusAddress,
+        register: ClauseTwentyTwoRegister,
+        value: u16,
+    ) -> Result<(), management_data_io::Error> {
+        if register.get() == motorcomm_physical_layer_device::EXTENDED_REGISTER_DATA_PORT {
+            self.extended.insert(
+                self.registers
+                    [motorcomm_physical_layer_device::EXTENDED_REGISTER_BUS_ADDRESS_PORT as usize],
+                value,
+            );
+        } else {
+            match register {
+                BASIC_MODE_CONTROL_REGISTER => {
+                    self.registers[0] = BasicModeControl::from_bits(value)
+                        .with_autonegotiation_restart(false)
+                        .with_reset(false)
+                        .to_bits();
+                }
+                r => self.registers[r.get() as usize] = value,
             }
-            management_data_io::BASIC_MODE_CONTROL_REGISTER => {
-                self.registers[0] = value
-                    & !(management_data_io::BASIC_MODE_CONTROL_AUTONEGOTIATION_RESTART
-                        | management_data_io::BASIC_MODE_CONTROL_RESET);
-            }
-            r => self.registers[r as usize] = value,
         }
         Ok(())
     }
@@ -1011,10 +1030,15 @@ impl Hardware for NetworkInterfaceController {
                     & 0x1f) as u8;
                 let register =
                     ((value >> management_data_io::REGISTER_BUS_ADDRESS_SHIFT) & 0x1f) as u8;
+                let physical_layer_device_bus_address =
+                    PhysicalLayerDeviceBusAddress::new(physical_layer_device)
+                        .expect("masked to the standard's five bits");
+                let register = ClauseTwentyTwoRegister::new(register)
+                    .expect("masked to the standard's five bits");
                 if value & (0x3 << 2) == management_data_io::OPERATION_COMMAND_READ {
                     let r = self
                         .physical_layer_device
-                        .read(physical_layer_device, register)
+                        .read(physical_layer_device_bus_address, register)
                         .unwrap();
                     self.set(
                         registers::MAC_MANAGEMENT_DATA_IO_DATA_REGISTER,
@@ -1024,7 +1048,7 @@ impl Hardware for NetworkInterfaceController {
                     let data =
                         self.register(registers::MAC_MANAGEMENT_DATA_IO_DATA_REGISTER) as u16;
                     self.physical_layer_device
-                        .write(physical_layer_device, register, data)
+                        .write(physical_layer_device_bus_address, register, data)
                         .unwrap();
                 }
                 self.set(offset, value & !management_data_io::COMMAND_BUSY);
@@ -1094,13 +1118,13 @@ mod tests {
     fn management_data_io_through_the_controller_reaches_the_physical_layer_device() {
         let mut network_interface_controller =
             NetworkInterfaceController::new(0, Memory::coherent(0));
-        let id = management_data_io::physical_layer_device_id(
+        let id = ethernet_physical_layer_device::physical_layer_device_id(
             &mut management_data_io::Bus::new(&mut network_interface_controller),
-            0,
+            PhysicalLayerDeviceBusAddress::new(0).unwrap(),
         )
         .unwrap();
         assert_eq!(
-            id,
+            id.to_bits(),
             motorcomm_physical_layer_device::MOTORCOMM_YT8531_PHYSICAL_LAYER_DEVICE_ID
         );
     }
