@@ -28,6 +28,23 @@ the functions of `network_interface_controller` and `management_data_io`, as tha
 
 ## EXAMPLES
 
+The crate is not on crates.io: its manifest sets `publish = false` until the maintainers decide the
+first release. Depend on it by git, pinned to the commit of this repository's `main` whose README
+you are reading, and never to a branch. The example below also imports
+`memory_address_kinds::VirtualDeviceAddress`. That crate is not on crates.io and this crate does
+not re-export it, so a separate crate adds `memory_address_kinds` at the revision this crate's
+`Cargo.toml` pins:
+
+```toml
+[dependencies]
+designware_ethernet_quality_of_service = { git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "<full commit hash>" }
+memory_address_kinds = { git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
+```
+
+The revision must match the one in `Cargo.toml` at the commit you pin: two revisions of
+`memory_address_kinds` give two `VirtualDeviceAddress` types, and the example does not compile. To
+build the example as a program, put it inside `fn main() { }`.
+
 `DataPlane` owns a DMA region and the controller's DMA register page, and runs the rings over
 them. The region's type reports the bus address the device sees it at; its `unsafe impl` is the
 one `unsafe` a caller writes, and every call into the crate is safe. Dropping the data plane stops
