@@ -12,6 +12,7 @@
 # Census of the last full run: 956 mutants, of which 844 were caught, 43 did not build and 69
 # survived. Each of the 69 survivors falls under one of the 67 lines below.
 
+src/bring_up.rs: delete match arm Link::Down in wait_for_link # Link is non-exhaustive, so the wildcard arm below returns None for Down too; deleting the explicit arm leaves the same behavior
 src/cache_coherence.rs: replace | with ^ in probe_frame # the set bit 0x40 and the counter masked to 0x3f share no bit (PROBE_PAYLOAD_SET_BIT_AND_COUNTER_DO_NOT_OVERLAP)
 src/data_plane.rs: replace | with ^ in rings_are_at::base # the high word shifted past bit 31 and a 32-bit low word share no bit
 src/data_plane.rs: replace | with ^ in DataPlane<R, C, RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>::start (2 mutants) # stop_channels has just written this start bit clear, so the read value and the bit share no bit
