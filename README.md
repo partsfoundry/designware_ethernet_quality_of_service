@@ -173,11 +173,13 @@ MDIO sequencing, the physical layer device configuration writes and controller b
 
 ## Building and testing
 
-`cargo build` and `cargo test` need no setup beyond a Rust toolchain at the minimum version below.
+`cargo build` needs a Rust toolchain at the minimum version below. `cargo test` also needs a C
+linker (`cc`), and so does the `cargo install` of Kani above. On Ubuntu,
+`sudo apt update && sudo apt install build-essential` provides it.
 `cargo test` runs the unit tests against the simulated controller and the example above as a
 documentation test. The crate is `no_std`, so `cargo build --target riscv64imac-unknown-none-elf`
 builds it for the bare-metal board target once `rustup target add riscv64imac-unknown-none-elf` has
-installed it. No feature flag is needed for any of these commands. The Kani proofs under "What is proven" are the only part that needs extra tools.
+installed it. No feature flag is needed for any of these commands. Beyond these, only the Kani proofs under "What is proven" need extra tools.
 
 ## BUGS
 
