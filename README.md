@@ -120,11 +120,11 @@ Six Kani harnesses, in `src/proofs.rs`:
   layer device is not isolated. The seven registers are basic mode status, basic mode control,
   autonegotiation advertisement, link partner abilities, extended status, 1000BASE-T control and
   1000BASE-T status. With autonegotiation on, it returns one only when autonegotiation is complete,
-  at a speed both ends advertise. It returns 1000BASE-T only on a device whose status and extended
-  status registers report it, and at full duplex exactly when both ends advertise that. With
-  autonegotiation off, it returns one at the forced duplex. The decode also ends without a panic on
-  every combination. The proof does not check the duplex of a negotiated 10 or 100 Mbit/s link, or
-  the speed of a forced one.
+  at a speed both ends advertise. It negotiates 1000BASE-T only on a device whose status and
+  extended status registers report it, and at full duplex exactly when both ends advertise that.
+  With autonegotiation off, it returns one at the forced duplex. The decode also ends without a
+  panic on every combination. The proof does not check the duplex of a negotiated 10 or 100 Mbit/s
+  link, or the speed of a forced one.
 - `a_transmit_descriptor_keeps_its_length_inside_its_fields`: for every buffer address and length,
   the transmit descriptor carries the address untouched, the device owns it, it is the first and
   last segment, and the length fits its two fields without reaching a flag bit.
