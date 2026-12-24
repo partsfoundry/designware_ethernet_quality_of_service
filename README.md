@@ -28,6 +28,23 @@ the functions of `network_interface_controller` and `management_data_io`, as tha
 
 ## EXAMPLES
 
+The crate is not on crates.io: its manifest sets `publish = false` until the maintainers decide the
+first release. Depend on it by git, pinned to the commit of this repository's `main` whose README
+you are reading, and never to a branch. The example below also imports
+`memory_address_kinds::VirtualDeviceAddress`. That crate is not on crates.io and this crate does
+not re-export it, so a separate crate adds `memory_address_kinds` at the revision this crate's
+`Cargo.toml` pins:
+
+```toml
+[dependencies]
+designware_ethernet_quality_of_service = { git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "<full commit hash>" }
+memory_address_kinds = { git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
+```
+
+The revision must match the one in `Cargo.toml` at the commit you pin: two revisions of
+`memory_address_kinds` give two `VirtualDeviceAddress` types, and the example does not compile. To
+build the example as a program, put it inside `fn main() { }`.
+
 `DataPlane` owns a DMA region and the controller's DMA register page, and runs the rings over
 them. The region's type reports the bus address the device sees it at; its `unsafe impl` is the
 one `unsafe` a caller writes, and every call into the crate is safe. Dropping the data plane stops
@@ -107,7 +124,7 @@ drop(data_plane); // stops both channels, then releases the region
 
 ## What is proven
 
-Six Kani harnesses, in `src/proofs.rs`:
+Seven Kani harnesses, in `src/proofs.rs`:
 
 - `a_delivered_frame_always_fits_the_buffer_and_the_room`: for every value a device can write
   into word 3 of a receive descriptor and every caller buffer size, a frame that `receive_verdict`
@@ -115,6 +132,9 @@ Six Kani harnesses, in `src/proofs.rs`:
   redundancy check), it fits the receive buffer.
 - `every_ring_offset_is_inside_the_region`: for every index, each descriptor and buffer offset
   lies inside its own part of the DMA region.
+- `every_ring_offset_is_inside_the_region_at_the_extreme_sizes`: for every index, each
+  descriptor and buffer offset lies inside its own part of the DMA region at the smallest and
+  largest ring sizes, each beside the other and beside itself.
 - `a_link_is_decoded_only_from_what_the_registers_say`: for every value of the six clause 22
   registers the decode reads, it returns a link only when the status bit is up and the physical layer device is not
   isolated. With autonegotiation on, it returns one only when autonegotiation is complete, at a
@@ -139,7 +159,7 @@ and another version may verify differently.
 
 Run them all from the crate root with `cargo kani`, or one of them with
 `cargo kani --harness <name>`, where `<name>` is a harness name from the list above. On a
-passing run, all six finish in about five seconds once the crate has compiled. The first
+passing run, all seven finish in about five seconds once the crate has compiled. The first
 `cargo install` and `cargo kani setup` take minutes.
 
 A passing run still prints alarming things. Around seventeen compiler warnings, "trailing
@@ -152,7 +172,7 @@ crate and each of its dependencies; on a later run, this crate alone. Kani itsel
 `register_tool` feature these warnings point at, and passes `--force-warn unstable_features`,
 which makes the compiler report it, so they are harmless. The log lists each check, then ends
 with `VERIFICATION:- SUCCESSFUL` and
-`Complete - 6 successfully verified harnesses, 0 failures, 6 total.` Anything else is a real
+`Complete - 7 successfully verified harnesses, 0 failures, 7 total.` Anything else is a real
 failure.
 
 ### Running one falsification patch
@@ -179,6 +199,9 @@ checks nothing.
 MDIO sequencing, the physical layer device configuration writes and controller bring-up have unit tests against the simulator but no proof.
 
 ## Building and testing
+
+If your host lacks `cargo` or `rustup`, install Rust with [rustup](https://rustup.rs). It provides
+both commands, which these instructions use.
 
 `cargo build` and `cargo test` need no setup beyond a Rust toolchain at the minimum version below.
 `cargo test` runs the unit tests against the simulated controller and the example above as a
