@@ -173,6 +173,9 @@ MDIO sequencing, the physical layer device configuration writes and controller b
 
 ## Building and testing
 
+If your host lacks `cargo` or `rustup`, install Rust with [rustup](https://rustup.rs). It provides
+both commands, which these instructions use.
+
 `cargo build` and `cargo test` need no setup beyond a Rust toolchain at the minimum version below.
 `cargo test` runs the unit tests against the simulated controller and the example above as a
 documentation test. The crate is `no_std`, so `cargo build --target riscv64imac-unknown-none-elf`
