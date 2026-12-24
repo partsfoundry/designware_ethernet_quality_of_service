@@ -107,7 +107,7 @@ drop(data_plane); // stops both channels, then releases the region
 
 ## What is proven
 
-Six Kani harnesses, in `src/proofs.rs`:
+Seven Kani harnesses, in `src/proofs.rs`:
 
 - `a_delivered_frame_always_fits_the_buffer_and_the_room`: for every value a device can write
   into word 3 of a receive descriptor and every caller buffer size, a frame that `receive_verdict`
@@ -115,6 +115,9 @@ Six Kani harnesses, in `src/proofs.rs`:
   redundancy check), it fits the receive buffer.
 - `every_ring_offset_is_inside_the_region`: for every index, each descriptor and buffer offset
   lies inside its own part of the DMA region.
+- `every_ring_offset_is_inside_the_region_at_the_extreme_sizes`: for every index, each
+  descriptor and buffer offset lies inside its own part of the DMA region at the smallest and
+  largest ring sizes, each beside the other and beside itself.
 - `a_link_is_decoded_only_from_what_the_registers_say`: for every value of the six clause 22
   registers the decode reads, it returns a link only when the status bit is up and the physical layer device is not
   isolated. With autonegotiation on, it returns one only when autonegotiation is complete, at a
@@ -139,13 +142,13 @@ and another version may verify differently.
 
 Run them all from the crate root with `cargo kani`, or one of them with
 `cargo kani --harness <name>`, where `<name>` is a harness name from the list above. On a
-passing run, all six finish in about five seconds once the crate has compiled. The first
+passing run, all seven finish in about five seconds once the crate has compiled. The first
 `cargo install` and `cargo kani setup` take minutes.
 
 A passing run still prints alarming things. Around seventeen compiler warnings, "trailing
 semicolon in macro used in expression position", come from the crate's compile-time assertions
 and are harmless. The log lists each check, then ends with `VERIFICATION:- SUCCESSFUL` and
-`Complete - 6 successfully verified harnesses, 0 failures, 6 total.` Anything else is a real
+`Complete - 7 successfully verified harnesses, 0 failures, 7 total.` Anything else is a real
 failure.
 
 ### Running one falsification patch
