@@ -490,7 +490,6 @@ fn wait_for_link(
         )
         .map_err(Error::ManagementDataIo)?
         {
-            Link::Down => None,
             Link::Up(up) => MacLink::from_up(up).ok(),
             _ => None,
         };

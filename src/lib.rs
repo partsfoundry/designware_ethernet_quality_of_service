@@ -8,7 +8,7 @@
 //! controller and its physical layer device up, measures direct memory access (DMA) coherence
 //! and starts the DMA; a network-stack half fills descriptors and moves the tail pointers. Adapted
 //! from OpenBSD's `dwqe` (`sys/dev/ic/dwqe.c`, `dwqereg.h`, `sys/dev/fdt/if_dwqe_fdt.c`, whose
-//! JH7110 path reads `starfive,tx-use-rgmii-clk`) `ytphy` (`sys/dev/mii/ytphy.c`). FreeBSD's and
+//! JH7110 path reads `starfive,tx-use-rgmii-clk`) and `ytphy` (`sys/dev/mii/ytphy.c`). FreeBSD's and
 //! NetBSD's `eqos` and `mcommphy` give the names OpenBSD lacks, such as the receive clock enable
 //! bit. Most facts no BSD driver names come from vendor manuals, as each constant says: the
 //! `STM32H7` reference manual (RM0433) for the controller, Motorcomm's `YT8531` datasheet for the

@@ -234,5 +234,4 @@ Rust 1.88. To check it, run `rustup toolchain install 1.88 --profile minimal`, t
 
 You may use this crate under the MIT license (LICENSE-MIT) or the Apache License, version 2.0
 (LICENSE-APACHE), at your option. Parts adapt OpenBSD's `dwqe` and `ytphy` drivers under the
-Internet Systems Consortium (ISC) license. The Internet Systems Consortium (ISC) notice is in
-`src/lib.rs`.
+Internet Systems Consortium (ISC) license. The ISC notice is in `src/lib.rs`.
