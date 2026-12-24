@@ -428,7 +428,8 @@ fn physical_layer_device_bus_address(device: u8) -> PhysicalLayerDeviceBusAddres
     PhysicalLayerDeviceBusAddress::new(device & 0x1f).expect("masked to the standard's five bits")
 }
 
-/// Read extended register `extended`.
+/// Read extended register `extended`. `device` is the physical layer device's bus address;
+/// only its low five bits are used.
 ///
 /// # Errors
 ///
@@ -450,7 +451,8 @@ pub fn read_extended(
     )
 }
 
-/// Write extended register `extended`.
+/// Write extended register `extended`. `device` is the physical layer device's bus address;
+/// only its low five bits are used.
 ///
 /// # Errors
 ///
@@ -513,7 +515,8 @@ pub struct Applied {
 /// driver's two additions, the clocks kept running with no cable. The extended-address port is
 /// restored at the end, as OpenBSD does, so a firmware access interleaved before or after finds
 /// it where it left it; it is restored when a step fails too, and the step's error is the one
-/// returned.
+/// returned. `device` is the physical layer device's bus address; only its low five bits are
+/// used.
 ///
 /// # Errors
 ///
@@ -639,7 +642,8 @@ pub(crate) const REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_DELAY_AND_DRIVE_FIE
 
 /// **Set the transmit clock's inversion for the speed just negotiated**, OpenBSD's
 /// `ytphy_yt8521_update`. Returns the new RGMII configuration word. The extended-address port is
-/// saved and restored as [`configure`] does, on failure too.
+/// saved and restored as [`configure`] does, on failure too. `device` is the physical layer
+/// device's bus address; only its low five bits are used.
 ///
 /// # Errors
 ///

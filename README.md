@@ -227,6 +227,9 @@ installed it. No feature flag is needed for any of these commands. Beyond these,
 - Stopping the DMA waits for the channel status register's process-stopped bits. That a
   suspended channel raises them when the driver clears its start bit is the databook's reading, not yet
   seen on a device; a channel that never raises them makes a dropped data plane leak its region.
+- The bring-up resets the controller before its restart clears the physical layer device's
+  power-down and isolation bits. A physical layer device that starts in either state and drives no
+  receive clock makes the controller reset time out before the bring-up clears either bit.
 - The API may still change until the driver built on it is complete.
 
 ## Minimum Rust version

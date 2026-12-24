@@ -15,7 +15,8 @@ sentence beside it.
 - Breaking: `motorcomm_physical_layer_device::read_extended`, `write_extended`, `configure` and
   `apply_speed` take `&mut impl ethernet_physical_layer_device::ManagementDataIo<Error =
   management_data_io::Error>` instead of the crate's own trait, and `management_data_io::Bus`
-  implements the shared trait; their `u8` bus address and return types are unchanged.
+  implements the shared trait; their `u8` bus address and return types are unchanged. A timeout
+  names the address after the mask.
 - The bring-up's autonegotiation restart is
   `ethernet_physical_layer_device::restart_autonegotiation`, which clears the basic mode control
   register's power-down and isolation bits (bits 11 and 10) where the crate's own left them as
