@@ -28,6 +28,23 @@ the functions of `network_interface_controller` and `management_data_io`, as tha
 
 ## EXAMPLES
 
+The crate is not on crates.io: its manifest sets `publish = false` until the maintainers decide the
+first release. Depend on it by git, pinned to the commit of this repository's `main` whose README
+you are reading, and never to a branch. The example below also imports
+`memory_address_kinds::VirtualDeviceAddress`. That crate is not on crates.io and this crate does
+not re-export it, so a separate crate adds `memory_address_kinds` at the revision this crate's
+`Cargo.toml` pins:
+
+```toml
+[dependencies]
+designware_ethernet_quality_of_service = { git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "<full commit hash>" }
+memory_address_kinds = { git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
+```
+
+The revision must match the one in `Cargo.toml` at the commit you pin: two revisions of
+`memory_address_kinds` give two `VirtualDeviceAddress` types, and the example does not compile. To
+build the example as a program, put it inside `fn main() { }`.
+
 `DataPlane` owns a DMA region and the controller's DMA register page, and runs the rings over
 them. The region's type reports the bus address the device sees it at; its `unsafe impl` is the
 one `unsafe` a caller writes, and every call into the crate is safe. Dropping the data plane stops
@@ -139,13 +156,20 @@ checker and a pinned nightly Rust toolchain, so it needs network access. CI uses
 and another version may verify differently.
 
 Run them all from the crate root with `cargo kani`, or one of them with
-`cargo kani --harness <name>`, where `<name>` is a harness name from the list above. On a
-passing run, all six finish in about five seconds once the crate has compiled. The first
-`cargo install` and `cargo kani setup` take minutes.
+`cargo kani --harness proofs::<name> --exact`, where `<name>` is a harness name from the list
+above. On a passing run, all six finish in about five seconds once the crate has compiled. The
+first `cargo install` and `cargo kani setup` take minutes.
 
 A passing run still prints alarming things. Around seventeen compiler warnings, "trailing
 semicolon in macro used in expression position", come from the crate's compile-time assertions
-and are harmless. The log lists each check, then ends with `VERIFICATION:- SUCCESSFUL` and
+and are harmless. Cargo also prints a warning naming the crate, "the following packages contain
+code that will be rejected by a future version of Rust". It is the future-incompatibility
+summary of those same trailing-semicolon warnings, so it is harmless. Kani also prints
+"warning: use of an unstable feature" once for each crate it compiles: on a clean build, this
+crate and each of its dependencies; on a later run, this crate alone. Kani itself turns on the
+`register_tool` feature these warnings point at, and passes `--force-warn unstable_features`,
+which makes the compiler report it, so they are harmless. The log lists each check, then ends
+with `VERIFICATION:- SUCCESSFUL` and
 `Complete - 6 successfully verified harnesses, 0 failures, 6 total.` Anything else is a real
 failure.
 
@@ -160,12 +184,12 @@ program. For example:
 
 ```sh
 patch -p1 < falsifications/proofs.every_ring_offset_is_inside_the_region.patch
-cargo kani --harness every_ring_offset_is_inside_the_region
+cargo kani --harness proofs::every_ring_offset_is_inside_the_region --exact
 patch -R -p1 < falsifications/proofs.every_ring_offset_is_inside_the_region.patch
 git status --short   # prints nothing once the patch is out
 ```
 
-The middle command is meant to fail: it prints a `Failed Checks:` line naming the assertion,
+The middle command is meant to fail: it prints one `Failed Checks:` line naming the assertion,
 `VERIFICATION:- FAILED`, and `Complete - 0 successfully verified harnesses, 1 failures, 1 total.`,
 and exits with a non-zero status. A run that passes means the patch did not apply or the proof
 checks nothing.
@@ -174,11 +198,16 @@ MDIO sequencing, the physical layer device configuration writes and controller b
 
 ## Building and testing
 
-`cargo build` and `cargo test` need no setup beyond a Rust toolchain at the minimum version below.
+If your host lacks `cargo` or `rustup`, install Rust with [rustup](https://rustup.rs). It provides
+both commands, which these instructions use.
+
+`cargo build` needs a Rust toolchain at the minimum version below. `cargo test` also needs a C
+linker (`cc`), and so does the `cargo install` of Kani above. On Ubuntu,
+`sudo apt update && sudo apt install build-essential` provides it.
 `cargo test` runs the unit tests against the simulated controller and the example above as a
 documentation test. The crate is `no_std`, so `cargo build --target riscv64imac-unknown-none-elf`
 builds it for the bare-metal board target once `rustup target add riscv64imac-unknown-none-elf` has
-installed it. No feature flag is needed for any of these commands. The Kani proofs under "What is proven" are the only part that needs extra tools.
+installed it. No feature flag is needed for any of these commands. Beyond these, only the Kani proofs under "What is proven" need extra tools.
 
 ## BUGS
 
