@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.6"
+version = "0.1.0-pre.7"
 dependencies = [
  "ethernet_link_state",
  "ethernet_physical_layer_device",

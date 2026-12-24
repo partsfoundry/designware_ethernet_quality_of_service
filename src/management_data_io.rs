@@ -1,18 +1,11 @@
-//! **The management data input/output (MDIO) bus, through the MAC's own two registers**, and the
-//! IEEE 802.3 clause 22 registers every physical layer device has. IEEE 802.3 clause 22
-//! names the bus "management data input/output"; `MDIO` is its abbreviation there.
+//! **The management data input/output (MDIO) bus, through the MAC's own two registers.** IEEE
+//! 802.3 clause 22 names the bus "management data input/output"; `MDIO` is its abbreviation there.
 //!
 //! The command word and the busy-bit poll are OpenBSD's `dwqe_mii_readreg` and
 //! `dwqe_mii_writereg` (`sys/dev/ic/dwqe.c`, ISC license, notice in the crate root): the data
 //! first on a write, then the address with the busy bit set, then wait for the controller to clear
-//! it. The clause 22 register numbers and bits are the standard's, named as OpenBSD's
-//! `sys/dev/mii/mii.h` names them. Each constant spells out what the source abbreviates, and the
-//! source's spelling (`MII_` or `BMCR_` prefix included) is in its documentation and in a
-//! `#[doc(alias)]`; its documentation opens with its full name and its source's spelling.
-//!
-//! Visibility: every constant here is `pub(crate)`, because the [`ManagementDataIo`] trait takes
-//! the register as a plain number and no caller outside the crate names one. Widening a constant
-//! later breaks nobody, and narrowing it later breaks everybody.
+//! it. [`Bus`] implements the `ManagementDataIo` trait of `ethernet_physical_layer_device`; that
+//! crate holds the clause 22 register numbers, register values and link functions this crate uses.
 
 use crate::{Hardware, registers};
 
@@ -119,163 +112,6 @@ pub(crate) const COMMAND_LIMIT_MICROSECONDS: u64 = 20_000;
 /// The poll interval.
 const POLL_MICROSECONDS: u64 = 10;
 
-/// **Basic mode control register** (`MII_BMCR`, `mii.h`), clause 22.
-#[doc(alias = "basic mode control register")]
-#[doc(alias = "MII_BMCR")]
-pub(crate) const BASIC_MODE_CONTROL_REGISTER: u8 = 0x00;
-/// **Autonegotiation restart** (`BMCR_STARTNEG`, `mii.h`), self-clearing.
-#[doc(alias = "autonegotiation restart")]
-#[doc(alias = "BMCR_STARTNEG")]
-pub(crate) const BASIC_MODE_CONTROL_AUTONEGOTIATION_RESTART: u16 = 1 << 9;
-/// **Autonegotiation enable** (`BMCR_AUTOEN`, `mii.h`).
-#[doc(alias = "autonegotiation enable")]
-#[doc(alias = "BMCR_AUTOEN")]
-pub(crate) const BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE: u16 = 1 << 12;
-/// **Reset to the default state** (`BMCR_RESET`, `mii.h`): a software reset of the physical layer device,
-/// self-clearing.
-#[doc(alias = "BMCR_RESET")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const BASIC_MODE_CONTROL_RESET: u16 = 1 << 15;
-/// **Basic mode status register** (`MII_BMSR`, `mii.h`), clause 22.
-#[doc(alias = "basic mode status register")]
-#[doc(alias = "MII_BMSR")]
-pub(crate) const BASIC_MODE_STATUS_REGISTER: u8 = 0x01;
-/// **Link status** (`BMSR_LINK`, `mii.h`), latched low: a link that dropped since the last read
-/// reads zero once, so the current state is the second of two reads.
-#[doc(alias = "link status")]
-#[doc(alias = "BMSR_LINK")]
-pub(crate) const BASIC_MODE_STATUS_LINK_STATUS: u16 = 1 << 2;
-/// **Isolate** (`BMCR_ISO`, OpenBSD `sys/dev/mii/mii.h`): the physical layer device is electrically isolated from
-/// the MAC.
-#[doc(alias = "isolate")]
-#[doc(alias = "BMCR_ISO")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const BASIC_MODE_CONTROL_ISOLATE: u16 = 0x0400;
-/// **Set duplex mode** (`BMCR_FDX`, OpenBSD `sys/dev/mii/mii.h`): full duplex when forced.
-#[doc(alias = "full duplex")]
-#[doc(alias = "BMCR_FDX")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const BASIC_MODE_CONTROL_FULL_DUPLEX: u16 = 0x0100;
-/// **100 Mb/s** (`BMCR_S100`, OpenBSD `sys/dev/mii/mii.h`): the forced speed's low selection bit.
-#[doc(alias = "forced 100 mbit/s")]
-#[doc(alias = "BMCR_S100")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const BASIC_MODE_CONTROL_SPEED_100: u16 = 0x2000;
-/// **1000 Mb/s** (`BMCR_S1000`, OpenBSD `sys/dev/mii/mii.h`): the forced speed's high selection
-/// bit.
-#[doc(alias = "forced 1000 mbit/s")]
-#[doc(alias = "BMCR_S1000")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const BASIC_MODE_CONTROL_SPEED_1000: u16 = 0x0040;
-/// **Autonegotiation advertisement register** (`MII_ANAR`, OpenBSD `sys/dev/mii/mii.h`), clause 28.
-#[doc(alias = "autonegotiation advertisement")]
-#[doc(alias = "MII_ANAR")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const AUTONEGOTIATION_ADVERTISEMENT_REGISTER: u8 = 0x04;
-/// **Autonegotiation link partner abilities register** (`MII_ANLPAR`, OpenBSD
-/// `sys/dev/mii/mii.h`), clause 28.
-#[doc(alias = "autonegotiation link partner abilities")]
-#[doc(alias = "MII_ANLPAR")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const AUTONEGOTIATION_LINK_PARTNER_ABILITIES_REGISTER: u8 = 0x05;
-/// **Link partner supports 100BASE-T4** (`ANLPAR_T4`, OpenBSD `sys/dev/mii/mii.h`).
-#[doc(alias = "100base-t4")]
-#[doc(alias = "ANLPAR_T4")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const AUTONEGOTIATION_LINK_PARTNER_100BASE_T4: u16 = 0x0200;
-/// **Link partner supports `100BASE-TX` full duplex** (`ANLPAR_TX_FD`, OpenBSD
-/// `sys/dev/mii/mii.h`), clause 28. `100BASE-TX` is IEEE 802.3's name for 100 megabits per second
-/// over two twisted pairs, so the name says twisted pair, not the standard's spelling.
-#[doc(alias = "100base-tx full duplex")]
-#[doc(alias = "ANLPAR_TX_FD")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX: u16 = 0x0100;
-/// **Link partner supports `100BASE-TX`** (`ANLPAR_TX`, OpenBSD `sys/dev/mii/mii.h`), clause 28.
-/// `100BASE-TX` is IEEE 802.3's name for 100 megabits per second over two twisted pairs.
-#[doc(alias = "100base-tx")]
-#[doc(alias = "ANLPAR_TX")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR: u16 = 0x0080;
-/// **Link partner supports 10BASE-T full duplex** (`ANLPAR_10_FD`, OpenBSD `sys/dev/mii/mii.h`).
-#[doc(alias = "10base-t full duplex")]
-#[doc(alias = "ANLPAR_10_FD")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX: u16 = 0x0040;
-/// **Link partner supports 10BASE-T** (`ANLPAR_10`, OpenBSD `sys/dev/mii/mii.h`).
-#[doc(alias = "10base-t")]
-#[doc(alias = "ANLPAR_10")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const AUTONEGOTIATION_LINK_PARTNER_10BASE_T: u16 = 0x0020;
-/// **1000BASE-T control register** (`MII_100T2CR`, OpenBSD `sys/dev/mii/mii.h`), clause 40.
-#[doc(alias = "1000base-t control")]
-#[doc(alias = "MII_100T2CR")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const CONTROL_1000BASE_T_REGISTER: u8 = 0x09;
-/// **Advertise 1000BASE-T full duplex** (`GTCR_ADV_1000TFDX`, OpenBSD `sys/dev/mii/mii.h`).
-#[doc(alias = "advertise 1000base-t full duplex")]
-#[doc(alias = "GTCR_ADV_1000TFDX")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX: u16 = 0x0200;
-/// **Advertise 1000BASE-T half duplex** (`GTCR_ADV_1000THDX`, OpenBSD `sys/dev/mii/mii.h`).
-#[doc(alias = "advertise 1000base-t half duplex")]
-#[doc(alias = "GTCR_ADV_1000THDX")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX: u16 = 0x0100;
-/// **1000BASE-T status register** (`MII_100T2SR`, OpenBSD `sys/dev/mii/mii.h`), clause 40.
-#[doc(alias = "1000base-t status")]
-#[doc(alias = "MII_100T2SR")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const STATUS_1000BASE_T_REGISTER: u8 = 0x0a;
-/// **Link partner 1000BASE-T full duplex capable** (`GTSR_LP_1000TFDX`, OpenBSD
-/// `sys/dev/mii/mii.h`).
-#[doc(alias = "link partner 1000base-t full duplex")]
-#[doc(alias = "GTSR_LP_1000TFDX")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE: u16 = 0x0800;
-/// **Link partner 1000BASE-T half duplex capable** (`GTSR_LP_1000THDX`, OpenBSD
-/// `sys/dev/mii/mii.h`).
-#[doc(alias = "link partner 1000base-t half duplex")]
-#[doc(alias = "GTSR_LP_1000THDX")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE: u16 = 0x0400;
-/// **Autonegotiation complete** (`BMSR_ACOMP`, `mii.h`).
-#[doc(alias = "BMSR_ACOMP")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE: u16 = 1 << 5;
-/// **Extended status** (`BMSR_EXTSTAT`, OpenBSD `sys/dev/mii/mii.h`): the physical layer device
-/// has the extended status register, register 15.
-#[doc(alias = "extended status")]
-#[doc(alias = "BMSR_EXTSTAT")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const BASIC_MODE_STATUS_EXTENDED_STATUS: u16 = 0x0100;
-/// **Extended status register** (`MII_EXTSR`, OpenBSD `sys/dev/mii/mii.h`), clause 22 register
-/// 15: the gigabit abilities. It exists only when the status register's extended status bit is
-/// set.
-#[doc(alias = "extended status register")]
-#[doc(alias = "MII_EXTSR")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const EXTENDED_STATUS_REGISTER: u8 = 0x0f;
-/// **1000BASE-T full duplex able** (`EXTSR_1000TFDX`, OpenBSD `sys/dev/mii/mii.h`).
-#[doc(alias = "1000base-t full duplex able")]
-#[doc(alias = "EXTSR_1000TFDX")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX: u16 = 0x2000;
-/// **1000BASE-T half duplex able** (`EXTSR_1000THDX`, OpenBSD `sys/dev/mii/mii.h`).
-#[doc(alias = "1000base-t half duplex able")]
-#[doc(alias = "EXTSR_1000THDX")]
-#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
-pub(crate) const EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX: u16 = 0x1000;
-/// **Physical layer device identifier 1** (`MII_PHYIDR1`, `mii.h`), clause 22: the
-/// identifier's high half.
-#[doc(alias = "physical layer device identifier 1")]
-#[doc(alias = "MII_PHYIDR1")]
-pub(crate) const PHYSICAL_LAYER_DEVICE_ID_1_REGISTER: u8 = 0x02;
-/// **Physical layer device identifier 2** (`MII_PHYIDR2`, `mii.h`), clause 22: the
-/// identifier's low half (the low four bits are the revision).
-#[doc(alias = "physical layer device identifier 2")]
-#[doc(alias = "MII_PHYIDR2")]
-pub(crate) const PHYSICAL_LAYER_DEVICE_ID_2_REGISTER: u8 = 0x03;
-
 /// Why an MDIO command did not complete.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -347,44 +183,6 @@ pub(crate) const COMMAND_WORD_FIELDS_DO_NOT_OVERLAP: () = assert!(
             ^ COMMAND_BUSY
 );
 
-/// **A management data input/output (MDIO) bus**: a clause 22 physical layer device register file,
-/// reached somehow. The MAC's MDIO pair is one implementation ([`Bus`]); a test's simulated
-/// physical layer device is another.
-///
-/// What the crate guarantees: every `register` it passes is a clause 22 register, below 32. A
-/// `physical_layer_device_bus_address` is the caller's, from the device tree, and [`Bus`] reduces
-/// both to the command's five-bit fields rather than let either spill into the other.
-///
-/// What an implementation guarantees: each call is one complete MDIO transaction, finished before
-/// it returns, and a read answers what the device holds now, never a value kept from an earlier
-/// read. Physical layer device registers change on their own (the link status, autonegotiation's
-/// progress), so a read is never elided or served from a cache. The order of calls is the order on
-/// the bus: the vendor's extended registers are reached through an address write followed by a
-/// data access, and the two must not be reordered or interleaved with another caller's.
-///
-/// What may be assumed: an [`Error`] means the transaction did not complete. The crate's sequences
-/// return it at once rather than retry, and the bring-up stops there.
-#[doc(alias = "mdio")]
-pub trait ManagementDataIo {
-    /// Read register `register` of the physical layer device at `physical_layer_device_bus_address`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Timeout`] when the transaction does not complete.
-    fn read(&mut self, physical_layer_device_bus_address: u8, register: u8) -> Result<u16, Error>;
-    /// Write `value` to register `register` of the physical layer device at `physical_layer_device_bus_address`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Timeout`] when the transaction does not complete.
-    fn write(
-        &mut self,
-        physical_layer_device_bus_address: u8,
-        register: u8,
-        value: u16,
-    ) -> Result<(), Error>;
-}
-
 /// The MAC's MDIO registers, through whatever [`Hardware`] reaches the controller.
 pub struct Bus<'a, H: Hardware> {
     hardware: &'a mut H,
@@ -432,49 +230,6 @@ impl<H: Hardware> Bus<'_, H> {
     }
 }
 
-impl<H: Hardware> ManagementDataIo for Bus<'_, H> {
-    fn read(&mut self, physical_layer_device_bus_address: u8, register: u8) -> Result<u16, Error> {
-        // A command still running from someone else (firmware) would be overwritten mid-flight.
-        self.wait(physical_layer_device_bus_address, register)?;
-        self.hardware.write(
-            registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
-            command_word(
-                self.clock_range,
-                physical_layer_device_bus_address,
-                register,
-                false,
-            ),
-        );
-        self.wait(physical_layer_device_bus_address, register)?;
-        Ok(self
-            .hardware
-            .read(registers::MAC_MANAGEMENT_DATA_IO_DATA_REGISTER) as u16)
-    }
-
-    fn write(
-        &mut self,
-        physical_layer_device_bus_address: u8,
-        register: u8,
-        value: u16,
-    ) -> Result<(), Error> {
-        self.wait(physical_layer_device_bus_address, register)?;
-        self.hardware.write(
-            registers::MAC_MANAGEMENT_DATA_IO_DATA_REGISTER,
-            u32::from(value),
-        );
-        self.hardware.write(
-            registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
-            command_word(
-                self.clock_range,
-                physical_layer_device_bus_address,
-                register,
-                true,
-            ),
-        );
-        self.wait(physical_layer_device_bus_address, register)
-    }
-}
-
 impl<H: Hardware> ethernet_physical_layer_device::ManagementDataIo for Bus<'_, H> {
     type Error = Error;
 
@@ -485,6 +240,7 @@ impl<H: Hardware> ethernet_physical_layer_device::ManagementDataIo for Bus<'_, H
     ) -> Result<u16, Error> {
         let bus_address = physical_layer_device_bus_address.get();
         let register_number = register.get();
+        // A command still running from someone else (firmware) would be overwritten mid-flight.
         self.wait(bus_address, register_number)?;
         self.hardware.write(
             registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
@@ -517,91 +273,14 @@ impl<H: Hardware> ethernet_physical_layer_device::ManagementDataIo for Bus<'_, H
     }
 }
 
-/// **The physical layer device's identifier**, `PHYSICAL_LAYER_DEVICE_ID_1_REGISTER << 16 | PHYSICAL_LAYER_DEVICE_ID_2_REGISTER`, revision included. It returns the
-/// identifier; `physical_layer_device_bus_address` is the bus address of the device to ask.
-///
-/// # Errors
-///
-/// [`Error::Timeout`] when either identifier read does not complete.
-#[doc(alias = "phy")]
-pub fn physical_layer_device_id(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
-) -> Result<u32, Error> {
-    let high = bus.read(
-        physical_layer_device_bus_address,
-        PHYSICAL_LAYER_DEVICE_ID_1_REGISTER,
-    )?;
-    let low = bus.read(
-        physical_layer_device_bus_address,
-        PHYSICAL_LAYER_DEVICE_ID_2_REGISTER,
-    )?;
-    Ok(u32::from(high) << 16 | u32::from(low))
-}
-
-/// The identifier's high half is shifted above the low half's whole width, so the halves share no
-/// bit for every value the bus can return; the compiler checks it here, and the mutation
-/// exemption for `physical_layer_device_id` names this constant.
-#[allow(dead_code)]
-pub(crate) const PHYSICAL_LAYER_DEVICE_ID_HALVES_DO_NOT_OVERLAP: () =
-    assert!(((u16::MAX as u32) << 16) & (u16::MAX as u32) == 0);
-
-/// **Is the link up right now?** Two reads of the latched-low status bit, so a drop since the last
-/// look does not read as down forever and a link that is up now reads as up.
-///
-/// # Errors
-///
-/// [`Error::Timeout`] when either status read does not complete.
-pub fn is_link_up(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
-) -> Result<bool, Error> {
-    let _ = bus.read(
-        physical_layer_device_bus_address,
-        BASIC_MODE_STATUS_REGISTER,
-    )?;
-    Ok(bus.read(
-        physical_layer_device_bus_address,
-        BASIC_MODE_STATUS_REGISTER,
-    )? & BASIC_MODE_STATUS_LINK_STATUS
-        != 0)
-}
-
-/// **Restart autonegotiation**, advertising whatever the physical layer device's own defaults advertise (every speed
-/// on a gigabit part).
-///
-/// # Errors
-///
-/// [`Error::Timeout`] when the control register's read or write does not complete; after a failed
-/// read nothing is written.
-pub fn restart_autonegotiation(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
-) -> Result<(), Error> {
-    let basic_mode_control = bus.read(
-        physical_layer_device_bus_address,
-        BASIC_MODE_CONTROL_REGISTER,
-    )?;
-    bus.write(
-        physical_layer_device_bus_address,
-        BASIC_MODE_CONTROL_REGISTER,
-        basic_mode_control
-            | BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE
-            | BASIC_MODE_CONTROL_AUTONEGOTIATION_RESTART,
-    )
-}
-
-/// The enable and restart bits share no bit, so the swap between them is `|`-versus-`^` over
-/// disjoint bits; the compiler checks it here, and the mutation exemption for
-/// `restart_autonegotiation` names this constant.
-#[allow(dead_code)]
-pub(crate) const AUTONEGOTIATION_ENABLE_AND_RESTART_DO_NOT_OVERLAP: () = assert!(
-    BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE & BASIC_MODE_CONTROL_AUTONEGOTIATION_RESTART == 0
-);
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use ethernet_physical_layer_device::{
+        BASIC_MODE_CONTROL_REGISTER, BASIC_MODE_STATUS_REGISTER, ClauseTwentyTwoRegister,
+        ManagementDataIo, PHYSICAL_LAYER_DEVICE_ID_1_REGISTER, PhysicalLayerDeviceBusAddress,
+    };
 
     /// The databook's field values, which put the four lowest rates out of rate order.
     #[test]
@@ -623,7 +302,7 @@ mod tests {
         let c = command_word(
             ClockRange::default(),
             0,
-            PHYSICAL_LAYER_DEVICE_ID_1_REGISTER,
+            PHYSICAL_LAYER_DEVICE_ID_1_REGISTER.get(),
             false,
         );
         assert_eq!(c, 7 << 8 | 2 << 16 | 3 << 2 | 1);
@@ -704,14 +383,23 @@ mod tests {
     fn a_read_issues_one_read_command_and_returns_the_data_register() {
         let mut hardware = Pair::new(0xbeef, 3);
         assert_eq!(
-            Bus::new(&mut hardware).read(4, BASIC_MODE_STATUS_REGISTER),
+            <Bus<Pair> as ManagementDataIo>::read(
+                &mut Bus::new(&mut hardware),
+                PhysicalLayerDeviceBusAddress::new(4).unwrap(),
+                BASIC_MODE_STATUS_REGISTER,
+            ),
             Ok(0xbeef)
         );
         assert_eq!(
             hardware.writes,
             [(
                 registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
-                command_word(ClockRange::default(), 4, BASIC_MODE_STATUS_REGISTER, false)
+                command_word(
+                    ClockRange::default(),
+                    4,
+                    BASIC_MODE_STATUS_REGISTER.get(),
+                    false
+                )
             )]
         );
         assert_eq!(
@@ -725,16 +413,25 @@ mod tests {
     fn a_write_puts_the_data_down_before_the_command_that_sends_it() {
         // The other order would send whatever the data register held before.
         let mut hardware = Pair::new(0, 2);
-        Bus::new(&mut hardware)
-            .write(1, BASIC_MODE_CONTROL_REGISTER, 0x1200)
-            .unwrap();
+        <Bus<Pair> as ManagementDataIo>::write(
+            &mut Bus::new(&mut hardware),
+            PhysicalLayerDeviceBusAddress::new(1).unwrap(),
+            BASIC_MODE_CONTROL_REGISTER,
+            0x1200,
+        )
+        .unwrap();
         assert_eq!(
             hardware.writes,
             [
                 (registers::MAC_MANAGEMENT_DATA_IO_DATA_REGISTER, 0x1200),
                 (
                     registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
-                    command_word(ClockRange::default(), 1, BASIC_MODE_CONTROL_REGISTER, true)
+                    command_word(
+                        ClockRange::default(),
+                        1,
+                        BASIC_MODE_CONTROL_REGISTER.get(),
+                        true
+                    )
                 )
             ]
         );
@@ -744,10 +441,10 @@ mod tests {
     fn a_typed_bus_address_and_register_reach_the_command_word() {
         let mut hardware = Pair::new(0xbeef, 3);
         assert_eq!(
-            <Bus<Pair> as ethernet_physical_layer_device::ManagementDataIo>::read(
+            <Bus<Pair> as ManagementDataIo>::read(
                 &mut Bus::new(&mut hardware),
-                ethernet_physical_layer_device::PhysicalLayerDeviceBusAddress::new(4).unwrap(),
-                ethernet_physical_layer_device::ClauseTwentyTwoRegister::new(1).unwrap(),
+                PhysicalLayerDeviceBusAddress::new(4).unwrap(),
+                ClauseTwentyTwoRegister::new(1).unwrap(),
             ),
             Ok(0xbeef)
         );
@@ -759,10 +456,10 @@ mod tests {
             )]
         );
         let mut hardware = Pair::new(0, 2);
-        <Bus<Pair> as ethernet_physical_layer_device::ManagementDataIo>::write(
+        <Bus<Pair> as ManagementDataIo>::write(
             &mut Bus::new(&mut hardware),
-            ethernet_physical_layer_device::PhysicalLayerDeviceBusAddress::new(1).unwrap(),
-            ethernet_physical_layer_device::ClauseTwentyTwoRegister::new(0).unwrap(),
+            PhysicalLayerDeviceBusAddress::new(1).unwrap(),
+            ClauseTwentyTwoRegister::new(0).unwrap(),
             0x1200,
         )
         .unwrap();
@@ -783,7 +480,11 @@ mod tests {
         let mut hardware = Pair::new(0x1234, 2);
         hardware.bus_address_register = command_word(ClockRange::default(), 7, 9, false); // firmware's read, in flight
         assert_eq!(
-            Bus::new(&mut hardware).read(0, PHYSICAL_LAYER_DEVICE_ID_1_REGISTER),
+            <Bus<Pair> as ManagementDataIo>::read(
+                &mut Bus::new(&mut hardware),
+                PhysicalLayerDeviceBusAddress::new(0).unwrap(),
+                PHYSICAL_LAYER_DEVICE_ID_1_REGISTER,
+            ),
             Ok(0x1234)
         );
         // Nothing was written until the firmware's command had cleared its busy bit.
@@ -797,10 +498,14 @@ mod tests {
         hardware.stuck = true;
         hardware.bus_address_register = COMMAND_BUSY;
         assert_eq!(
-            Bus::new(&mut hardware).read(3, BASIC_MODE_STATUS_REGISTER),
+            <Bus<Pair> as ManagementDataIo>::read(
+                &mut Bus::new(&mut hardware),
+                PhysicalLayerDeviceBusAddress::new(3).unwrap(),
+                BASIC_MODE_STATUS_REGISTER,
+            ),
             Err(Error::Timeout {
                 physical_layer_device_bus_address: 3,
-                register: BASIC_MODE_STATUS_REGISTER
+                register: BASIC_MODE_STATUS_REGISTER.get()
             })
         );
         assert_eq!(hardware.waited_microseconds, COMMAND_LIMIT_MICROSECONDS);
@@ -811,88 +516,18 @@ mod tests {
         let mut hardware = Pair::new(0, 0);
         hardware.stuck = true;
         assert_eq!(
-            Bus::new(&mut hardware).write(2, BASIC_MODE_CONTROL_REGISTER, 1),
+            <Bus<Pair> as ManagementDataIo>::write(
+                &mut Bus::new(&mut hardware),
+                PhysicalLayerDeviceBusAddress::new(2).unwrap(),
+                BASIC_MODE_CONTROL_REGISTER,
+                1,
+            ),
             Err(Error::Timeout {
                 physical_layer_device_bus_address: 2,
-                register: BASIC_MODE_CONTROL_REGISTER
+                register: BASIC_MODE_CONTROL_REGISTER.get()
             })
         );
         assert_eq!(hardware.waited_microseconds, COMMAND_LIMIT_MICROSECONDS);
-    }
-
-    /// A clause 22 register file with a latched-low link bit, for the helpers above the bus.
-    struct Latched {
-        registers: [u16; 32],
-        link_now: bool,
-        dropped_since_read: bool,
-    }
-
-    impl ManagementDataIo for Latched {
-        fn read(
-            &mut self,
-            _physical_layer_device_bus_address: u8,
-            register: u8,
-        ) -> Result<u16, Error> {
-            if register == BASIC_MODE_STATUS_REGISTER {
-                let up = self.link_now && !self.dropped_since_read;
-                self.dropped_since_read = false;
-                return Ok(if up { BASIC_MODE_STATUS_LINK_STATUS } else { 0 });
-            }
-            Ok(self.registers[register as usize])
-        }
-        fn write(
-            &mut self,
-            _physical_layer_device_bus_address: u8,
-            register: u8,
-            value: u16,
-        ) -> Result<(), Error> {
-            self.registers[register as usize] = value;
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn a_link_that_dropped_and_came_back_reads_up_after_the_latch_clears() {
-        let mut physical_layer_device = Latched {
-            registers: [0; 32],
-            link_now: true,
-            dropped_since_read: true,
-        };
-        assert!(is_link_up(&mut physical_layer_device, 0).unwrap());
-        physical_layer_device.link_now = false;
-        assert!(!is_link_up(&mut physical_layer_device, 0).unwrap());
-    }
-
-    #[test]
-    fn the_identifier_is_the_high_register_then_the_low() {
-        let mut physical_layer_device = Latched {
-            registers: [0; 32],
-            link_now: false,
-            dropped_since_read: false,
-        };
-        physical_layer_device.registers[PHYSICAL_LAYER_DEVICE_ID_1_REGISTER as usize] = 0x4f51;
-        physical_layer_device.registers[PHYSICAL_LAYER_DEVICE_ID_2_REGISTER as usize] = 0xe91b;
-        assert_eq!(
-            physical_layer_device_id(&mut physical_layer_device, 0),
-            Ok(0x4f51_e91b)
-        );
-    }
-
-    #[test]
-    fn restarting_autonegotiation_keeps_the_other_control_bits() {
-        let mut physical_layer_device = Latched {
-            registers: [0; 32],
-            link_now: false,
-            dropped_since_read: false,
-        };
-        physical_layer_device.registers[BASIC_MODE_CONTROL_REGISTER as usize] = 0x0100; // full duplex, set by someone else
-        restart_autonegotiation(&mut physical_layer_device, 0).unwrap();
-        assert_eq!(
-            physical_layer_device.registers[BASIC_MODE_CONTROL_REGISTER as usize],
-            0x0100
-                | BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE
-                | BASIC_MODE_CONTROL_AUTONEGOTIATION_RESTART
-        );
     }
 
     #[test]
@@ -906,40 +541,6 @@ mod tests {
             command_word(ClockRange::default(), 0, 0x3f, false)
                 & (1 << PHYSICAL_LAYER_DEVICE_BUS_ADDRESS_SHIFT),
             0
-        );
-    }
-
-    /// A restart asked of a physical layer device already negotiating (both bits read set) leaves both set rather
-    /// than toggling them off.
-    #[test]
-    fn restarting_a_negotiation_already_running_keeps_it_running() {
-        let mut physical_layer_device = Latched {
-            registers: [0; 32],
-            link_now: false,
-            dropped_since_read: false,
-        };
-        physical_layer_device.registers[BASIC_MODE_CONTROL_REGISTER as usize] = 0x1300;
-        restart_autonegotiation(&mut physical_layer_device, 0).unwrap();
-        assert_eq!(
-            physical_layer_device.registers[BASIC_MODE_CONTROL_REGISTER as usize],
-            0x1300
-        );
-    }
-
-    /// Clause 22's bits as IEEE 802.3 numbers them (22.2.4.1 and 22.2.4.2), written out: the
-    /// simulated physical layer device reads the same names, so only a literal tells a misplaced bit from a right
-    /// one.
-    #[test]
-    fn the_clause_22_bits_are_the_standards() {
-        assert_eq!(
-            [
-                BASIC_MODE_CONTROL_AUTONEGOTIATION_RESTART,
-                BASIC_MODE_CONTROL_AUTONEGOTIATION_ENABLE,
-                BASIC_MODE_CONTROL_RESET,
-                BASIC_MODE_STATUS_LINK_STATUS,
-                BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE
-            ],
-            [0x0200, 0x1000, 0x8000, 0x0004, 0x0020]
         );
     }
 }

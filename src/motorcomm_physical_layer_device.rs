@@ -429,7 +429,9 @@ fn physical_layer_device_bus_address(device: u8) -> PhysicalLayerDeviceBusAddres
 }
 
 /// Read extended register `extended`. `device` is the physical layer device's bus address;
-/// only its low five bits are used.
+/// only its low five bits are used. The write to the extended register address port and the read
+/// of the extended register data port must reach the device in that order, with no other access
+/// to the device between them, since another access could change the address port.
 ///
 /// # Errors
 ///
@@ -452,7 +454,9 @@ pub fn read_extended(
 }
 
 /// Write extended register `extended`. `device` is the physical layer device's bus address;
-/// only its low five bits are used.
+/// only its low five bits are used. The write to the extended register address port and the
+/// write of the extended register data port must reach the device in that order, with no other
+/// access to the device between them, since another access could change the address port.
 ///
 /// # Errors
 ///
