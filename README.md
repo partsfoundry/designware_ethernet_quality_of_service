@@ -144,7 +144,14 @@ passing run, all six finish in about five seconds once the crate has compiled. T
 
 A passing run still prints alarming things. Around seventeen compiler warnings, "trailing
 semicolon in macro used in expression position", come from the crate's compile-time assertions
-and are harmless. The log lists each check, then ends with `VERIFICATION:- SUCCESSFUL` and
+and are harmless. Cargo also prints a warning naming the crate, "the following packages contain
+code that will be rejected by a future version of Rust". It is the future-incompatibility
+summary of those same trailing-semicolon warnings, so it is harmless. Kani also prints
+"warning: use of an unstable feature" once for each crate it compiles: on a clean build, this
+crate and each of its dependencies; on a later run, this crate alone. Kani itself turns on the
+`register_tool` feature these warnings point at, and passes `--force-warn unstable_features`,
+which makes the compiler report it, so they are harmless. The log lists each check, then ends
+with `VERIFICATION:- SUCCESSFUL` and
 `Complete - 6 successfully verified harnesses, 0 failures, 6 total.` Anything else is a real
 failure.
 
