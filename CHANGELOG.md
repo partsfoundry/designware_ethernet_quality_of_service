@@ -3,7 +3,7 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## Unreleased
+## 0.1.0-pre.7
 
 - Breaking: the crate's own clause 22 `ManagementDataIo` trait, `physical_layer_device_id`,
   `is_link_up` and `restart_autonegotiation` leave `management_data_io`, and so do its
