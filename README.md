@@ -164,9 +164,9 @@ checker and a pinned nightly Rust toolchain, so it needs network access. CI uses
 and another version may verify differently.
 
 Run them all from the crate root with `cargo kani`, or one of them with
-`cargo kani --harness <name>`, where `<name>` is a harness name from the list above. On a
-passing run, all seven finish in about five seconds once the crate has compiled. The first
-`cargo install` and `cargo kani setup` take minutes.
+`cargo kani --harness proofs::<name> --exact`, where `<name>` is a harness name from the list
+above. On a passing run, all seven finish in about five seconds once the crate has compiled. The
+first `cargo install` and `cargo kani setup` take minutes.
 
 A passing run still prints alarming things. Around seventeen compiler warnings, "trailing
 semicolon in macro used in expression position", come from the crate's compile-time assertions
@@ -192,12 +192,12 @@ program. For example:
 
 ```sh
 patch -p1 < falsifications/proofs.every_ring_offset_is_inside_the_region.patch
-cargo kani --harness every_ring_offset_is_inside_the_region
+cargo kani --harness proofs::every_ring_offset_is_inside_the_region --exact
 patch -R -p1 < falsifications/proofs.every_ring_offset_is_inside_the_region.patch
 git status --short   # prints nothing once the patch is out
 ```
 
-The middle command is meant to fail: it prints a `Failed Checks:` line naming the assertion,
+The middle command is meant to fail: it prints one `Failed Checks:` line naming the assertion,
 `VERIFICATION:- FAILED`, and `Complete - 0 successfully verified harnesses, 1 failures, 1 total.`,
 and exits with a non-zero status. A run that passes means the patch did not apply or the proof
 checks nothing.
