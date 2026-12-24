@@ -135,10 +135,16 @@ Seven Kani harnesses, in `src/proofs.rs`:
 - `every_ring_offset_is_inside_the_region_at_the_extreme_sizes`: for every index, each
   descriptor and buffer offset lies inside its own part of the DMA region at the smallest and
   largest ring sizes, each beside the other and beside itself.
-- `a_link_is_decoded_only_from_what_the_registers_say`: for every value of the six clause 22
-  registers the decode reads, it returns a link only when the status bit is up and the physical layer device is not
-  isolated. With autonegotiation on, it returns one only when autonegotiation is complete, at a
-  speed and duplex both ends advertise; with it off, at the forced duplex.
+- `a_link_is_decoded_only_from_what_the_registers_say`: for every value of the seven clause 22
+  registers the decode reads, it returns a link only when the status bit is up and the physical
+  layer device is not isolated. The seven registers are basic mode status, basic mode control,
+  autonegotiation advertisement, link partner abilities, extended status, 1000BASE-T control and
+  1000BASE-T status. With autonegotiation on, it returns one only when autonegotiation is complete,
+  at a speed both ends advertise. It negotiates 1000BASE-T only on a device whose status and
+  extended status registers report it, and at full duplex exactly when both ends advertise that.
+  With autonegotiation off, it returns one at the forced duplex. The decode also ends without a
+  panic on every combination. The proof does not check the duplex of a negotiated 10 or 100 Mbit/s
+  link, or the speed of a forced one.
 - `a_transmit_descriptor_keeps_its_length_inside_its_fields`: for every buffer address and length,
   the transmit descriptor carries the address untouched, the device owns it, it is the first and
   last segment, and the length fits its two fields without reaching a flag bit.
@@ -164,7 +170,14 @@ passing run, all seven finish in about five seconds once the crate has compiled.
 
 A passing run still prints alarming things. Around seventeen compiler warnings, "trailing
 semicolon in macro used in expression position", come from the crate's compile-time assertions
-and are harmless. The log lists each check, then ends with `VERIFICATION:- SUCCESSFUL` and
+and are harmless. Cargo also prints a warning naming the crate, "the following packages contain
+code that will be rejected by a future version of Rust". It is the future-incompatibility
+summary of those same trailing-semicolon warnings, so it is harmless. Kani also prints
+"warning: use of an unstable feature" once for each crate it compiles: on a clean build, this
+crate and each of its dependencies; on a later run, this crate alone. Kani itself turns on the
+`register_tool` feature these warnings point at, and passes `--force-warn unstable_features`,
+which makes the compiler report it, so they are harmless. The log lists each check, then ends
+with `VERIFICATION:- SUCCESSFUL` and
 `Complete - 7 successfully verified harnesses, 0 failures, 7 total.` Anything else is a real
 failure.
 
