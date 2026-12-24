@@ -425,14 +425,15 @@ fn bring_up_physical_layer_device(
     account: &mut Account,
 ) -> Result<(), Error> {
     let device = inputs.physical_layer_device_bus_address;
-    account.physical_layer_device_id = management_data_io::physical_layer_device_id(
+    account.physical_layer_device_id = ethernet_physical_layer_device::physical_layer_device_id(
         &mut management_data_io::Bus::with_clock_range(
             port,
             inputs.bus_configuration.management_data_io_clock_range,
         ),
-        device,
+        physical_layer_device_bus_address(device),
     )
-    .map_err(Error::ManagementDataIo)?;
+    .map_err(Error::ManagementDataIo)?
+    .to_bits();
     if account.physical_layer_device_id
         != motorcomm_physical_layer_device::MOTORCOMM_YT8531_PHYSICAL_LAYER_DEVICE_ID
     {
@@ -471,12 +472,12 @@ fn wait_for_link(
     account: &mut Account,
 ) -> Result<Option<MacLink>, Error> {
     let device = inputs.physical_layer_device_bus_address;
-    management_data_io::restart_autonegotiation(
+    ethernet_physical_layer_device::restart_autonegotiation(
         &mut management_data_io::Bus::with_clock_range(
             &mut *port,
             inputs.bus_configuration.management_data_io_clock_range,
         ),
-        device,
+        physical_layer_device_bus_address(device),
     )
     .map_err(Error::ManagementDataIo)?;
     let started = port.now_microseconds();
@@ -589,10 +590,10 @@ fn zero<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>(port:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::management_data_io::PHYSICAL_LAYER_DEVICE_ID_1_REGISTER;
     use crate::simulator::{
         BUS_CONFIGURATION, Memory, NetworkInterfaceController, PHYSICAL_LAYER_DEVICE_SETTINGS,
     };
+    use ethernet_physical_layer_device::PHYSICAL_LAYER_DEVICE_ID_1_REGISTER;
 
     const REGION: u64 = 0x4800_0000;
     const STATION: StationMacAddress =
@@ -708,6 +709,27 @@ mod tests {
         assert_eq!(physical_layer_device_bus_address(0x3f).get(), 31);
     }
 
+    #[test]
+    fn the_bring_up_takes_the_physical_layer_device_out_of_power_down_and_isolation() {
+        use ethernet_physical_layer_device::{BASIC_MODE_CONTROL_REGISTER, BasicModeControl};
+        let mut p = port(Memory::coherent(REGION), Some(GIGABIT));
+        p.physical_layer_device.write_raw(
+            BASIC_MODE_CONTROL_REGISTER.get(),
+            BasicModeControl::from_bits(0)
+                .with_power_down(true)
+                .with_isolation(true)
+                .to_bits(),
+        );
+        bring_up_with_motorcomm_yt8531(&mut p, &inputs(), &mut Account::default()).unwrap();
+        let control = BasicModeControl::from_bits(
+            p.physical_layer_device
+                .raw(BASIC_MODE_CONTROL_REGISTER.get()),
+        );
+        assert!(!control.is_powered_down());
+        assert!(!control.is_isolated());
+        assert!(control.is_autonegotiation_enabled());
+    }
+
     /// A machine whose DMA does not see the CPU's writes is refused at the probe, and the account
     /// says what the probe saw.
     #[test]
@@ -758,7 +780,7 @@ mod tests {
     fn another_physical_layer_device_is_refused_and_named() {
         let mut p = port(Memory::coherent(REGION), Some(GIGABIT));
         p.physical_layer_device
-            .write_raw(PHYSICAL_LAYER_DEVICE_ID_1_REGISTER, 0x1234);
+            .write_raw(PHYSICAL_LAYER_DEVICE_ID_1_REGISTER.get(), 0x1234);
         let mut account = Account::default();
         assert!(matches!(
             bring_up_with_motorcomm_yt8531(&mut p, &inputs(), &mut account),

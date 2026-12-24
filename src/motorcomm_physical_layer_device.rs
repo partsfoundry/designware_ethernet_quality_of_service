@@ -3,8 +3,8 @@
 //! The sequence is OpenBSD's `ytphy_yt8521_init`, `ytphy_yt8531_init` and `ytphy_yt8521_update`
 //! (`sys/dev/mii/ytphy.c`, revision 1.6 of 2024-03-12, commit `9d7a05f92003`, ISC license, notice
 //! in the crate root). The link, speed and duplex are `ethernet_physical_layer_device::read_link`'s,
-//! which reads the standard's clause 22 registers with IEEE 802.3's numbers and OpenBSD's
-//! `mii.h` names. The part's vendor status register is not read.
+//! which reads the clause 22 registers and typed values that crate holds, with IEEE 802.3's
+//! numbers and OpenBSD's `mii.h` names. The part's vendor status register is not read.
 //! [`MOTORCOMM_EXTENDED_SLEEP_CONTROL_1_REGISTER`] and [`MOTORCOMM_EXTENDED_CLOCK_GATING_REGISTER`]
 //! spell out what the two registers are. OpenBSD's `ytphy.c` names both (`YT8511_EXT_SLEEP_CTRL`
 //! and `YT8511_EXT_CLK_GATE`), and so does FreeBSD's `sys/dev/mii/mcommphy.c`
@@ -22,12 +22,16 @@
 //! says which happened.
 
 use crate::link::{LinkSpeed, MacLink, UnsupportedLink};
-use crate::management_data_io::{self, ManagementDataIo};
+use crate::management_data_io;
 use ethernet_link_state::Up;
+use ethernet_physical_layer_device::{
+    ClauseTwentyTwoRegister, ManagementDataIo, PhysicalLayerDeviceBusAddress,
+};
 
-/// **The `YT8531`'s physical layer device identifier**, `PHYSICAL_LAYER_DEVICE_ID_1_REGISTER << 16 | PHYSICAL_LAYER_DEVICE_ID_2_REGISTER`:
-/// the datasheet's reset values, OUI `0x13d47a` (OpenBSD `miidevs` `MOTORCOMM`), model `0x11`
-/// (`YT8531`) and revision `0xb`. Matched exactly, revision included; OpenBSD matches the OUI and model.
+/// **The `YT8531`'s physical layer device identifier**, register 2 in the high half and register 3
+/// in the low: the datasheet's reset values, OUI `0x13d47a` (OpenBSD `miidevs` `MOTORCOMM`), model
+/// `0x11` (`YT8531`) and revision `0xb`. Matched exactly, revision included; OpenBSD matches the
+/// OUI and model.
 #[doc(alias = "yt8531 identifier")]
 pub const MOTORCOMM_YT8531_PHYSICAL_LAYER_DEVICE_ID: u32 = 0x4f51_e91b;
 
@@ -417,6 +421,13 @@ pub(crate) const fn strapped_voltage_millivolts(chip_configuration: u16) -> u32 
     }
 }
 
+/// The standard's five-bit bus address for `device`, masked as the MDIO command word masks it,
+/// so a caller's out-of-range number still names the device the bus reached before and no new
+/// refusal exists.
+fn physical_layer_device_bus_address(device: u8) -> PhysicalLayerDeviceBusAddress {
+    PhysicalLayerDeviceBusAddress::new(device & 0x1f).expect("masked to the standard's five bits")
+}
+
 /// Read extended register `extended`.
 ///
 /// # Errors
@@ -424,18 +435,18 @@ pub(crate) const fn strapped_voltage_millivolts(chip_configuration: u16) -> u32 
 /// [`management_data_io::Error::Timeout`] from the first
 /// MDIO transaction that does not complete; nothing after it is sent.
 pub fn read_extended(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
+    bus: &mut impl ManagementDataIo<Error = management_data_io::Error>,
+    device: u8,
     extended: u16,
 ) -> Result<u16, management_data_io::Error> {
     bus.write(
-        physical_layer_device_bus_address,
-        EXTENDED_REGISTER_BUS_ADDRESS_PORT,
+        physical_layer_device_bus_address(device),
+        ClauseTwentyTwoRegister::new(EXTENDED_REGISTER_BUS_ADDRESS_PORT).unwrap(),
         extended,
     )?;
     bus.read(
-        physical_layer_device_bus_address,
-        EXTENDED_REGISTER_DATA_PORT,
+        physical_layer_device_bus_address(device),
+        ClauseTwentyTwoRegister::new(EXTENDED_REGISTER_DATA_PORT).unwrap(),
     )
 }
 
@@ -446,27 +457,27 @@ pub fn read_extended(
 /// [`management_data_io::Error::Timeout`] from the first
 /// MDIO transaction that does not complete; nothing after it is sent.
 pub fn write_extended(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
+    bus: &mut impl ManagementDataIo<Error = management_data_io::Error>,
+    device: u8,
     extended: u16,
     value: u16,
 ) -> Result<(), management_data_io::Error> {
     bus.write(
-        physical_layer_device_bus_address,
-        EXTENDED_REGISTER_BUS_ADDRESS_PORT,
+        physical_layer_device_bus_address(device),
+        ClauseTwentyTwoRegister::new(EXTENDED_REGISTER_BUS_ADDRESS_PORT).unwrap(),
         extended,
     )?;
     bus.write(
-        physical_layer_device_bus_address,
-        EXTENDED_REGISTER_DATA_PORT,
+        physical_layer_device_bus_address(device),
+        ClauseTwentyTwoRegister::new(EXTENDED_REGISTER_DATA_PORT).unwrap(),
         value,
     )
 }
 
 /// Read, change and write back extended register `extended`, clearing `clear` then setting `set`.
 fn modify_extended(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
+    bus: &mut impl ManagementDataIo<Error = management_data_io::Error>,
+    device: u8,
     extended: u16,
     clear: u16,
     set: u16,
@@ -474,8 +485,8 @@ fn modify_extended(
     // Every caller sets bits only inside the field it clears, so the `|` below adds to bits the
     // `& !clear` just emptied; the mutation exemption for this line rests on this assertion.
     debug_assert!(set & !clear == 0, "a set bit outside the cleared field");
-    let value = (read_extended(bus, physical_layer_device_bus_address, extended)? & !clear) | set;
-    write_extended(bus, physical_layer_device_bus_address, extended, value)?;
+    let value = (read_extended(bus, device, extended)? & !clear) | set;
+    write_extended(bus, device, extended, value)?;
     Ok(value)
 }
 
@@ -510,30 +521,30 @@ pub struct Applied {
 /// MDIO transaction that does not complete; the steps after it are not sent, and the
 /// extended-address port is still restored.
 pub fn configure(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
+    bus: &mut impl ManagementDataIo<Error = management_data_io::Error>,
+    device: u8,
     settings: &Settings,
 ) -> Result<Applied, management_data_io::Error> {
-    with_extended_port_restored(bus, physical_layer_device_bus_address, |bus| {
-        configure_extended_registers(bus, physical_layer_device_bus_address, settings)
+    with_extended_port_restored(bus, device, |bus| {
+        configure_extended_registers(bus, device, settings)
     })
 }
 
 /// Save the extended-address port, run `body`, and put the port back whether `body` succeeded or
 /// not. `body`'s error wins over the restore's, since it is the first thing that went wrong.
-fn with_extended_port_restored<Bus: ManagementDataIo, T>(
+fn with_extended_port_restored<Bus: ManagementDataIo<Error = management_data_io::Error>, T>(
     bus: &mut Bus,
-    physical_layer_device_bus_address: u8,
+    device: u8,
     body: impl FnOnce(&mut Bus) -> Result<T, management_data_io::Error>,
 ) -> Result<T, management_data_io::Error> {
     let saved = bus.read(
-        physical_layer_device_bus_address,
-        EXTENDED_REGISTER_BUS_ADDRESS_PORT,
+        physical_layer_device_bus_address(device),
+        ClauseTwentyTwoRegister::new(EXTENDED_REGISTER_BUS_ADDRESS_PORT).unwrap(),
     )?;
     let result = body(bus);
     let restored = bus.write(
-        physical_layer_device_bus_address,
-        EXTENDED_REGISTER_BUS_ADDRESS_PORT,
+        physical_layer_device_bus_address(device),
+        ClauseTwentyTwoRegister::new(EXTENDED_REGISTER_BUS_ADDRESS_PORT).unwrap(),
         saved,
     );
     let value = result?;
@@ -543,8 +554,8 @@ fn with_extended_port_restored<Bus: ManagementDataIo, T>(
 
 /// [`configure`]'s steps between the save and the restore of the extended-address port.
 fn configure_extended_registers(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
+    bus: &mut impl ManagementDataIo<Error = management_data_io::Error>,
+    device: u8,
     settings: &Settings,
 ) -> Result<Applied, management_data_io::Error> {
     let delay_enable = if settings.receive_fixed_delay {
@@ -554,7 +565,7 @@ fn configure_extended_registers(
     };
     let chip = modify_extended(
         bus,
-        physical_layer_device_bus_address,
+        device,
         EXTENDED_CHIP_CONFIGURATION_REGISTER,
         RECEIVE_CLOCK_DELAY_ENABLE,
         delay_enable,
@@ -564,7 +575,7 @@ fn configure_extended_registers(
         | u16::from(settings.transmit_delay & 0xf) << TRANSMIT_DELAY_SELECT_SHIFT;
     let reduced_gigabit_media_independent_interface_configuration_1 = modify_extended(
         bus,
-        physical_layer_device_bus_address,
+        device,
         EXTENDED_REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_CONFIGURATION_1_REGISTER,
         0xf << RECEIVE_DELAY_SELECT_SHIFT | 0xf << TRANSMIT_DELAY_SELECT_SHIFT,
         delays,
@@ -575,7 +586,7 @@ fn configure_extended_registers(
     let receive_data_code = u16::from(receive_data_mapped.unwrap_or(3));
     let pad_drive = modify_extended(
         bus,
-        physical_layer_device_bus_address,
+        device,
         EXTENDED_PAD_DRIVE_STRENGTH_REGISTER,
         0x7 << REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_RECEIVE_CLOCK_DRIVE_STRENGTH_SHIFT
             | REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_RECEIVE_DATA_DRIVE_STRENGTH_MASK,
@@ -586,21 +597,21 @@ fn configure_extended_registers(
     )?;
     modify_extended(
         bus,
-        physical_layer_device_bus_address,
+        device,
         EXTENDED_SYNCHRONOUS_ETHERNET_CONFIGURATION_REGISTER,
         SYNCHRONOUS_ETHERNET_CLOCK_OUTPUT_ENABLE,
         0,
     )?;
     modify_extended(
         bus,
-        physical_layer_device_bus_address,
+        device,
         MOTORCOMM_EXTENDED_CLOCK_GATING_REGISTER,
         CLOCK_GATING_RECEIVE_CLOCK_ENABLE,
         0,
     )?;
     modify_extended(
         bus,
-        physical_layer_device_bus_address,
+        device,
         MOTORCOMM_EXTENDED_SLEEP_CONTROL_1_REGISTER,
         SLEEP_CONTROL_1_SLEEP_MODE_ENABLE,
         0,
@@ -637,8 +648,8 @@ pub(crate) const REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_DELAY_AND_DRIVE_FIE
 /// [`ApplySpeedError::ManagementDataIo`] from the first MDIO transaction that does not complete,
 /// after which the extended-address port is still restored.
 pub fn apply_speed(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
+    bus: &mut impl ManagementDataIo<Error = management_data_io::Error>,
+    device: u8,
     settings: &Settings,
     link: Up,
 ) -> Result<u16, ApplySpeedError> {
@@ -646,8 +657,7 @@ pub fn apply_speed(
         Ok(link) => link,
         Err(refused) => return Err(ApplySpeedError::UnsupportedLink(refused)),
     };
-    apply_speed_at(bus, physical_layer_device_bus_address, settings, link.speed)
-        .map_err(ApplySpeedError::ManagementDataIo)
+    apply_speed_at(bus, device, settings, link.speed).map_err(ApplySpeedError::ManagementDataIo)
 }
 
 /// Why [`apply_speed`] did not set the transmit clock.
@@ -680,8 +690,8 @@ impl core::error::Error for ApplySpeedError {
 
 /// [`apply_speed`] at one of the MAC's three speeds.
 pub(crate) fn apply_speed_at(
-    bus: &mut impl ManagementDataIo,
-    physical_layer_device_bus_address: u8,
+    bus: &mut impl ManagementDataIo<Error = management_data_io::Error>,
+    device: u8,
     settings: &Settings,
     speed: LinkSpeed,
 ) -> Result<u16, management_data_io::Error> {
@@ -691,10 +701,10 @@ pub(crate) fn apply_speed_at(
         LinkSpeed::Thousand => settings.transmit_clock_inverted[2],
     };
     let set = if inverted { TRANSMIT_CLOCK_SELECT } else { 0 };
-    with_extended_port_restored(bus, physical_layer_device_bus_address, |bus| {
+    with_extended_port_restored(bus, device, |bus| {
         modify_extended(
             bus,
-            physical_layer_device_bus_address,
+            device,
             EXTENDED_REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_CONFIGURATION_1_REGISTER,
             TRANSMIT_CLOCK_SELECT,
             set,
@@ -709,6 +719,12 @@ mod tests {
     use ethernet_link_state::{Duplex, MegabitsPerSecond};
 
     const GIGABIT: Up = Up::new(Some(MegabitsPerSecond::new(1000)), Some(Duplex::Full));
+
+    #[test]
+    fn an_out_of_range_bus_address_is_masked_as_the_command_word_masks_it() {
+        assert_eq!(physical_layer_device_bus_address(33).get(), 1);
+        assert_eq!(physical_layer_device_bus_address(0x3f).get(), 31);
+    }
 
     #[test]
     fn a_receive_delay_the_fixed_delay_can_make_uses_it() {
@@ -781,10 +797,12 @@ mod tests {
     }
 
     impl ManagementDataIo for FailingDataWrites {
+        type Error = management_data_io::Error;
+
         fn read(
             &mut self,
-            physical_layer_device_bus_address: u8,
-            register: u8,
+            physical_layer_device_bus_address: PhysicalLayerDeviceBusAddress,
+            register: ClauseTwentyTwoRegister,
         ) -> Result<u16, management_data_io::Error> {
             self.physical_layer_device
                 .read(physical_layer_device_bus_address, register)
@@ -792,15 +810,15 @@ mod tests {
 
         fn write(
             &mut self,
-            physical_layer_device_bus_address: u8,
-            register: u8,
+            physical_layer_device_bus_address: PhysicalLayerDeviceBusAddress,
+            register: ClauseTwentyTwoRegister,
             value: u16,
         ) -> Result<(), management_data_io::Error> {
-            if register == EXTENDED_REGISTER_DATA_PORT {
+            if register.get() == EXTENDED_REGISTER_DATA_PORT {
                 if self.allowed == 0 {
                     return Err(management_data_io::Error::Timeout {
-                        physical_layer_device_bus_address,
-                        register,
+                        physical_layer_device_bus_address: physical_layer_device_bus_address.get(),
+                        register: register.get(),
                     });
                 }
                 self.allowed -= 1;
@@ -948,16 +966,22 @@ mod tests {
     fn apply_speed_refuses_a_link_the_mac_cannot_run_at_and_sends_nothing() {
         struct Untouched;
         impl ManagementDataIo for Untouched {
-            fn read(&mut self, _: u8, register: u8) -> Result<u16, management_data_io::Error> {
-                panic!("read register {register}")
+            type Error = management_data_io::Error;
+
+            fn read(
+                &mut self,
+                _: PhysicalLayerDeviceBusAddress,
+                register: ClauseTwentyTwoRegister,
+            ) -> Result<u16, management_data_io::Error> {
+                panic!("read register {register:?}")
             }
             fn write(
                 &mut self,
-                _: u8,
-                register: u8,
+                _: PhysicalLayerDeviceBusAddress,
+                register: ClauseTwentyTwoRegister,
                 _: u16,
             ) -> Result<(), management_data_io::Error> {
-                panic!("wrote register {register}")
+                panic!("wrote register {register:?}")
             }
         }
         for refused in [

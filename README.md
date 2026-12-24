@@ -23,8 +23,12 @@ tests run all of it against a simulated controller. It does not support
 the older 3.x GMAC.
 
 `bring_up::bring_up_with_motorcomm_yt8531` runs the whole bring-up for a board whose physical
-layer device is a Motorcomm `YT8531`; a board with another device drives the controller through
-the functions of `network_interface_controller` and `management_data_io`, as that bring-up does.
+layer device is a Motorcomm `YT8531`. A board with another device drives the controller through
+the functions of `network_interface_controller` and over `management_data_io::Bus`, as that
+bring-up does. `Bus` implements the `ManagementDataIo` trait of `ethernet_physical_layer_device`,
+which also holds the clause 22 registers and the identifier, restart and link functions. This
+crate does not re-export it, so such a board adds it at the revision this crate's `Cargo.toml`
+pins.
 
 ## EXAMPLES
 

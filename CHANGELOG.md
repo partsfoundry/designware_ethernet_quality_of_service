@@ -12,6 +12,14 @@ sentence beside it.
   only 1000BASE-X abilities) or its speed (a reserved forced speed), which the removed function
   never reported.
 - The license no longer carries the BSD-2-Clause term: the text it covered left with the decode.
+- Breaking: `motorcomm_physical_layer_device::read_extended`, `write_extended`, `configure` and
+  `apply_speed` take `&mut impl ethernet_physical_layer_device::ManagementDataIo<Error =
+  management_data_io::Error>` instead of the crate's own trait, and `management_data_io::Bus`
+  implements the shared trait; their `u8` bus address and return types are unchanged.
+- The bring-up's autonegotiation restart is
+  `ethernet_physical_layer_device::restart_autonegotiation`, which clears the basic mode control
+  register's power-down and isolation bits (bits 11 and 10) where the crate's own left them as
+  found.
 
 ## 0.1.0-pre.6
 
