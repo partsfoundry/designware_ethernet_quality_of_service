@@ -2,7 +2,7 @@
 
 [![check](https://github.com/partsfoundry/designware_ethernet_quality_of_service/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/designware_ethernet_quality_of_service/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/partsfoundry/designware_ethernet_quality_of_service/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/designware_ethernet_quality_of_service/actions/workflows/proofs.yml?query=branch%3Amain)
-[![license](https://img.shields.io/badge/license-%28MIT%20OR%20Apache--2.0%29%20AND%20ISC%20AND%20BSD--2--Clause-blue.svg)](https://github.com/partsfoundry/designware_ethernet_quality_of_service#license)
+[![license](https://img.shields.io/badge/license-%28MIT%20OR%20Apache--2.0%29%20AND%20ISC-blue.svg)](https://github.com/partsfoundry/designware_ethernet_quality_of_service#license)
 [![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/designware_ethernet_quality_of_service/blob/main/Cargo.toml)
 
 This crate drives the Synopsys `DesignWare` Ethernet `QoS` (quality of service) controller, versions 4.x and 5.x.
@@ -124,7 +124,7 @@ drop(data_plane); // stops both channels, then releases the region
 
 ## What is proven
 
-Seven Kani harnesses, in `src/proofs.rs`:
+Six Kani harnesses, in `src/proofs.rs`:
 
 - `a_delivered_frame_always_fits_the_buffer_and_the_room`: for every value a device can write
   into word 3 of a receive descriptor and every caller buffer size, a frame that `receive_verdict`
@@ -135,16 +135,6 @@ Seven Kani harnesses, in `src/proofs.rs`:
 - `every_ring_offset_is_inside_the_region_at_the_extreme_sizes`: for every index, each
   descriptor and buffer offset lies inside its own part of the DMA region at the smallest and
   largest ring sizes, each beside the other and beside itself.
-- `a_link_is_decoded_only_from_what_the_registers_say`: for every value of the seven clause 22
-  registers the decode reads, it returns a link only when the status bit is up and the physical
-  layer device is not isolated. The seven registers are basic mode status, basic mode control,
-  autonegotiation advertisement, link partner abilities, extended status, 1000BASE-T control and
-  1000BASE-T status. With autonegotiation on, it returns one only when autonegotiation is complete,
-  at a speed both ends advertise. It negotiates 1000BASE-T only on a device whose status and
-  extended status registers report it, and at full duplex exactly when both ends advertise that.
-  With autonegotiation off, it returns one at the forced duplex. The decode also ends without a
-  panic on every combination. The proof does not check the duplex of a negotiated 10 or 100 Mbit/s
-  link, or the speed of a forced one.
 - `a_transmit_descriptor_keeps_its_length_inside_its_fields`: for every buffer address and length,
   the transmit descriptor carries the address untouched, the device owns it, it is the first and
   last segment, and the length fits its two fields without reaching a flag bit.
@@ -156,6 +146,8 @@ Seven Kani harnesses, in `src/proofs.rs`:
   the bus error verdict, and the coherent verdict needs the receive descriptor handed back, the
   payload to match the probe frame and the delivered length to be the probe's.
 
+The link decode's proof and its falsification patch are in `ethernet_physical_layer_device`.
+
 ### Running the proofs
 
 The proofs need Kani, which `rustup` does not install. Run `cargo install --locked
@@ -165,7 +157,7 @@ and another version may verify differently.
 
 Run them all from the crate root with `cargo kani`, or one of them with
 `cargo kani --harness proofs::<name> --exact`, where `<name>` is a harness name from the list
-above. On a passing run, all seven finish in about five seconds once the crate has compiled. The
+above. On a passing run, all six finish in about five seconds once the crate has compiled. The
 first `cargo install` and `cargo kani setup` take minutes.
 
 A passing run still prints alarming things. Around seventeen compiler warnings, "trailing
@@ -178,7 +170,7 @@ crate and each of its dependencies; on a later run, this crate alone. Kani itsel
 `register_tool` feature these warnings point at, and passes `--force-warn unstable_features`,
 which makes the compiler report it, so they are harmless. The log lists each check, then ends
 with `VERIFICATION:- SUCCESSFUL` and
-`Complete - 7 successfully verified harnesses, 0 failures, 7 total.` Anything else is a real
+`Complete - 6 successfully verified harnesses, 0 failures, 6 total.` Anything else is a real
 failure.
 
 ### Running one falsification patch
@@ -242,6 +234,4 @@ Rust 1.88. To check it, run `rustup toolchain install 1.88 --profile minimal`, t
 
 You may use this crate under the MIT license (LICENSE-MIT) or the Apache License, version 2.0
 (LICENSE-APACHE), at your option. Parts adapt OpenBSD's `dwqe` and `ytphy` drivers under the
-Internet Systems Consortium (ISC) license, and the physical layer device's link decoding
-(`motorcomm_physical_layer_device`) adapts `ukphy_status` (OpenBSD's `sys/dev/mii/ukphy_subr.c`)
-under the NetBSD Foundation's BSD-2-Clause license. Both notices are in `src/lib.rs`.
+Internet Systems Consortium (ISC) license. The ISC notice is in `src/lib.rs`.

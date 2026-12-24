@@ -3,6 +3,16 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## Unreleased
+
+- Breaking: `motorcomm_physical_layer_device::read_link` leaves this crate. Call
+  `ethernet_physical_layer_device::read_link`, which takes any implementation of that crate's
+  `ManagementDataIo`; `management_data_io::Bus` implements it. It takes a
+  `PhysicalLayerDeviceBusAddress`, not a `u8`. An up link can lack its duplex (a device with
+  only 1000BASE-X abilities) or its speed (a reserved forced speed), which the removed function
+  never reported.
+- The license no longer carries the BSD-2-Clause term: the text it covered left with the decode.
+
 ## 0.1.0-pre.6
 
 - Breaking: the link is `ethernet_link_state`'s, the vocabulary every Ethernet driver shares, so a

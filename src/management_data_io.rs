@@ -149,99 +149,121 @@ pub(crate) const BASIC_MODE_STATUS_LINK_STATUS: u16 = 1 << 2;
 /// the MAC.
 #[doc(alias = "isolate")]
 #[doc(alias = "BMCR_ISO")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const BASIC_MODE_CONTROL_ISOLATE: u16 = 0x0400;
 /// **Set duplex mode** (`BMCR_FDX`, OpenBSD `sys/dev/mii/mii.h`): full duplex when forced.
 #[doc(alias = "full duplex")]
 #[doc(alias = "BMCR_FDX")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const BASIC_MODE_CONTROL_FULL_DUPLEX: u16 = 0x0100;
 /// **100 Mb/s** (`BMCR_S100`, OpenBSD `sys/dev/mii/mii.h`): the forced speed's low selection bit.
 #[doc(alias = "forced 100 mbit/s")]
 #[doc(alias = "BMCR_S100")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const BASIC_MODE_CONTROL_SPEED_100: u16 = 0x2000;
 /// **1000 Mb/s** (`BMCR_S1000`, OpenBSD `sys/dev/mii/mii.h`): the forced speed's high selection
 /// bit.
 #[doc(alias = "forced 1000 mbit/s")]
 #[doc(alias = "BMCR_S1000")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const BASIC_MODE_CONTROL_SPEED_1000: u16 = 0x0040;
 /// **Autonegotiation advertisement register** (`MII_ANAR`, OpenBSD `sys/dev/mii/mii.h`), clause 28.
 #[doc(alias = "autonegotiation advertisement")]
 #[doc(alias = "MII_ANAR")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const AUTONEGOTIATION_ADVERTISEMENT_REGISTER: u8 = 0x04;
 /// **Autonegotiation link partner abilities register** (`MII_ANLPAR`, OpenBSD
 /// `sys/dev/mii/mii.h`), clause 28.
 #[doc(alias = "autonegotiation link partner abilities")]
 #[doc(alias = "MII_ANLPAR")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const AUTONEGOTIATION_LINK_PARTNER_ABILITIES_REGISTER: u8 = 0x05;
 /// **Link partner supports 100BASE-T4** (`ANLPAR_T4`, OpenBSD `sys/dev/mii/mii.h`).
 #[doc(alias = "100base-t4")]
 #[doc(alias = "ANLPAR_T4")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const AUTONEGOTIATION_LINK_PARTNER_100BASE_T4: u16 = 0x0200;
 /// **Link partner supports `100BASE-TX` full duplex** (`ANLPAR_TX_FD`, OpenBSD
 /// `sys/dev/mii/mii.h`), clause 28. `100BASE-TX` is IEEE 802.3's name for 100 megabits per second
 /// over two twisted pairs, so the name says twisted pair, not the standard's spelling.
 #[doc(alias = "100base-tx full duplex")]
 #[doc(alias = "ANLPAR_TX_FD")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR_FULL_DUPLEX: u16 = 0x0100;
 /// **Link partner supports `100BASE-TX`** (`ANLPAR_TX`, OpenBSD `sys/dev/mii/mii.h`), clause 28.
 /// `100BASE-TX` is IEEE 802.3's name for 100 megabits per second over two twisted pairs.
 #[doc(alias = "100base-tx")]
 #[doc(alias = "ANLPAR_TX")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const AUTONEGOTIATION_LINK_PARTNER_100BASE_TWISTED_PAIR: u16 = 0x0080;
 /// **Link partner supports 10BASE-T full duplex** (`ANLPAR_10_FD`, OpenBSD `sys/dev/mii/mii.h`).
 #[doc(alias = "10base-t full duplex")]
 #[doc(alias = "ANLPAR_10_FD")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const AUTONEGOTIATION_LINK_PARTNER_10BASE_T_FULL_DUPLEX: u16 = 0x0040;
 /// **Link partner supports 10BASE-T** (`ANLPAR_10`, OpenBSD `sys/dev/mii/mii.h`).
 #[doc(alias = "10base-t")]
 #[doc(alias = "ANLPAR_10")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const AUTONEGOTIATION_LINK_PARTNER_10BASE_T: u16 = 0x0020;
 /// **1000BASE-T control register** (`MII_100T2CR`, OpenBSD `sys/dev/mii/mii.h`), clause 40.
 #[doc(alias = "1000base-t control")]
 #[doc(alias = "MII_100T2CR")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const CONTROL_1000BASE_T_REGISTER: u8 = 0x09;
 /// **Advertise 1000BASE-T full duplex** (`GTCR_ADV_1000TFDX`, OpenBSD `sys/dev/mii/mii.h`).
 #[doc(alias = "advertise 1000base-t full duplex")]
 #[doc(alias = "GTCR_ADV_1000TFDX")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const CONTROL_1000BASE_T_ADVERTISE_FULL_DUPLEX: u16 = 0x0200;
 /// **Advertise 1000BASE-T half duplex** (`GTCR_ADV_1000THDX`, OpenBSD `sys/dev/mii/mii.h`).
 #[doc(alias = "advertise 1000base-t half duplex")]
 #[doc(alias = "GTCR_ADV_1000THDX")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const CONTROL_1000BASE_T_ADVERTISE_HALF_DUPLEX: u16 = 0x0100;
 /// **1000BASE-T status register** (`MII_100T2SR`, OpenBSD `sys/dev/mii/mii.h`), clause 40.
 #[doc(alias = "1000base-t status")]
 #[doc(alias = "MII_100T2SR")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const STATUS_1000BASE_T_REGISTER: u8 = 0x0a;
 /// **Link partner 1000BASE-T full duplex capable** (`GTSR_LP_1000TFDX`, OpenBSD
 /// `sys/dev/mii/mii.h`).
 #[doc(alias = "link partner 1000base-t full duplex")]
 #[doc(alias = "GTSR_LP_1000TFDX")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const STATUS_1000BASE_T_LINK_PARTNER_FULL_DUPLEX_CAPABLE: u16 = 0x0800;
 /// **Link partner 1000BASE-T half duplex capable** (`GTSR_LP_1000THDX`, OpenBSD
 /// `sys/dev/mii/mii.h`).
 #[doc(alias = "link partner 1000base-t half duplex")]
 #[doc(alias = "GTSR_LP_1000THDX")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const STATUS_1000BASE_T_LINK_PARTNER_HALF_DUPLEX_CAPABLE: u16 = 0x0400;
 /// **Autonegotiation complete** (`BMSR_ACOMP`, `mii.h`).
 #[doc(alias = "BMSR_ACOMP")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const BASIC_MODE_STATUS_AUTONEGOTIATION_COMPLETE: u16 = 1 << 5;
 /// **Extended status** (`BMSR_EXTSTAT`, OpenBSD `sys/dev/mii/mii.h`): the physical layer device
 /// has the extended status register, register 15.
 #[doc(alias = "extended status")]
 #[doc(alias = "BMSR_EXTSTAT")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const BASIC_MODE_STATUS_EXTENDED_STATUS: u16 = 0x0100;
 /// **Extended status register** (`MII_EXTSR`, OpenBSD `sys/dev/mii/mii.h`), clause 22 register
 /// 15: the gigabit abilities. It exists only when the status register's extended status bit is
 /// set.
 #[doc(alias = "extended status register")]
 #[doc(alias = "MII_EXTSR")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const EXTENDED_STATUS_REGISTER: u8 = 0x0f;
 /// **1000BASE-T full duplex able** (`EXTSR_1000TFDX`, OpenBSD `sys/dev/mii/mii.h`).
 #[doc(alias = "1000base-t full duplex able")]
 #[doc(alias = "EXTSR_1000TFDX")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const EXTENDED_STATUS_1000BASE_T_FULL_DUPLEX: u16 = 0x2000;
 /// **1000BASE-T half duplex able** (`EXTSR_1000THDX`, OpenBSD `sys/dev/mii/mii.h`).
 #[doc(alias = "1000base-t half duplex able")]
 #[doc(alias = "EXTSR_1000THDX")]
+#[allow(dead_code, reason = "the map keeps the entry no code reads yet")]
 pub(crate) const EXTENDED_STATUS_1000BASE_T_HALF_DUPLEX: u16 = 0x1000;
 /// **Physical layer device identifier 1** (`MII_PHYIDR1`, `mii.h`), clause 22: the
 /// identifier's high half.
@@ -450,6 +472,48 @@ impl<H: Hardware> ManagementDataIo for Bus<'_, H> {
             ),
         );
         self.wait(physical_layer_device_bus_address, register)
+    }
+}
+
+impl<H: Hardware> ethernet_physical_layer_device::ManagementDataIo for Bus<'_, H> {
+    type Error = Error;
+
+    fn read(
+        &mut self,
+        physical_layer_device_bus_address: ethernet_physical_layer_device::PhysicalLayerDeviceBusAddress,
+        register: ethernet_physical_layer_device::ClauseTwentyTwoRegister,
+    ) -> Result<u16, Error> {
+        let bus_address = physical_layer_device_bus_address.get();
+        let register_number = register.get();
+        self.wait(bus_address, register_number)?;
+        self.hardware.write(
+            registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
+            command_word(self.clock_range, bus_address, register_number, false),
+        );
+        self.wait(bus_address, register_number)?;
+        Ok(self
+            .hardware
+            .read(registers::MAC_MANAGEMENT_DATA_IO_DATA_REGISTER) as u16)
+    }
+
+    fn write(
+        &mut self,
+        physical_layer_device_bus_address: ethernet_physical_layer_device::PhysicalLayerDeviceBusAddress,
+        register: ethernet_physical_layer_device::ClauseTwentyTwoRegister,
+        value: u16,
+    ) -> Result<(), Error> {
+        let bus_address = physical_layer_device_bus_address.get();
+        let register_number = register.get();
+        self.wait(bus_address, register_number)?;
+        self.hardware.write(
+            registers::MAC_MANAGEMENT_DATA_IO_DATA_REGISTER,
+            u32::from(value),
+        );
+        self.hardware.write(
+            registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
+            command_word(self.clock_range, bus_address, register_number, true),
+        );
+        self.wait(bus_address, register_number)
     }
 }
 
@@ -671,6 +735,44 @@ mod tests {
                 (
                     registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
                     command_word(ClockRange::default(), 1, BASIC_MODE_CONTROL_REGISTER, true)
+                )
+            ]
+        );
+    }
+
+    #[test]
+    fn a_typed_bus_address_and_register_reach_the_command_word() {
+        let mut hardware = Pair::new(0xbeef, 3);
+        assert_eq!(
+            <Bus<Pair> as ethernet_physical_layer_device::ManagementDataIo>::read(
+                &mut Bus::new(&mut hardware),
+                ethernet_physical_layer_device::PhysicalLayerDeviceBusAddress::new(4).unwrap(),
+                ethernet_physical_layer_device::ClauseTwentyTwoRegister::new(1).unwrap(),
+            ),
+            Ok(0xbeef)
+        );
+        assert_eq!(
+            hardware.writes,
+            [(
+                registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
+                command_word(ClockRange::default(), 4, 1, false)
+            )]
+        );
+        let mut hardware = Pair::new(0, 2);
+        <Bus<Pair> as ethernet_physical_layer_device::ManagementDataIo>::write(
+            &mut Bus::new(&mut hardware),
+            ethernet_physical_layer_device::PhysicalLayerDeviceBusAddress::new(1).unwrap(),
+            ethernet_physical_layer_device::ClauseTwentyTwoRegister::new(0).unwrap(),
+            0x1200,
+        )
+        .unwrap();
+        assert_eq!(
+            hardware.writes,
+            [
+                (registers::MAC_MANAGEMENT_DATA_IO_DATA_REGISTER, 0x1200),
+                (
+                    registers::MAC_MANAGEMENT_DATA_IO_BUS_ADDRESS_REGISTER,
+                    command_word(ClockRange::default(), 1, 0, true)
                 )
             ]
         );

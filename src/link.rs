@@ -1,7 +1,8 @@
 //! **The links this port runs at, and the refusal of any other.**
 //!
 //! The link itself is `ethernet_link_state`'s: the controller's `mac_configuration` and `start` and
-//! the physical layer device's `apply_speed` take its [`Up`], and `read_link` reports its `Link`.
+//! the physical layer device's `apply_speed` take its [`Up`], and
+//! `ethernet_physical_layer_device::read_link` reports its `Link`.
 //! The MAC runs at 10, 100 or 1000 Mbit/s, at half or full duplex, and at nothing else, so each of
 //! them refuses any other [`Up`] with [`UnsupportedLink`] before it touches the hardware.
 
