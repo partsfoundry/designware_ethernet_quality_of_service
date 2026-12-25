@@ -681,8 +681,10 @@ pub enum ApplySpeedError {
 impl core::fmt::Display for ApplySpeedError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            ApplySpeedError::UnsupportedLink(refused) => refused.fmt(f),
-            ApplySpeedError::ManagementDataIo(error) => error.fmt(f),
+            ApplySpeedError::UnsupportedLink(_) => f.write_str("the port cannot run at the link"),
+            ApplySpeedError::ManagementDataIo(_) => {
+                f.write_str("an MDIO command to the physical layer device did not complete")
+            }
         }
     }
 }

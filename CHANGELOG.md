@@ -11,6 +11,9 @@ sentence beside it.
   `ApplySpeedError::UnsupportedLink` keeps its name.
 - Breaking: `UnsupportedLinkError` and `ApplySpeedError` are no longer `Copy`, because each can hold
   a refused link.
+- `ApplySpeedError` leaves the refused link or the management data input/output (MDIO) error out of
+  its own message and returns it from `source`, under the library's error convention (decision
+  0329, rule 3).
 
 ## 0.1.0-pre.7
 
