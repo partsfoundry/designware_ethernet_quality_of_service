@@ -2,7 +2,27 @@
 
 Issues first: the bug report and feature request forms are the front door, and blank issues are
 off so a report lands in a shape somebody can act on. Changes go through pull requests; the
-shared workflows are the gate, and a red job names its own fix.
+shared workflows of
+[`partsfoundry/crate-workflows`](https://github.com/partsfoundry/crate-workflows) are the gate,
+and a red job names its own fix.
+
+## Running the gates locally
+
+Run these from the crate root before a push:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo kani
+```
+
+The shared workflows define the rest of the gate: the
+[`standalone` job](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/check.yml),
+the [hold check](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/hold.yml),
+and the [labeler](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/label.yml).
+The rustdoc check runs
+`RUSTDOCFLAGS='-D rustdoc::broken_intra_doc_links -D rustdoc::invalid_html_tags' cargo doc --no-deps`.
 
 ## Who contributes
 
