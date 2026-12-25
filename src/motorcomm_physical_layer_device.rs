@@ -21,7 +21,7 @@
 //! states neither supplies its own, marked [`SettingsSource::Fallback`], and [`Settings::source`]
 //! says which happened.
 
-use crate::link::{LinkSpeed, MacLink, UnsupportedLink};
+use crate::link::{LinkSpeed, MacLink, UnsupportedLinkError};
 use crate::management_data_io;
 use ethernet_link_state::Up;
 use ethernet_physical_layer_device::{
@@ -652,7 +652,7 @@ pub(crate) const REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_DELAY_AND_DRIVE_FIE
 /// # Errors
 ///
 /// [`ApplySpeedError::UnsupportedLink`] for a link the MAC cannot run at (see
-/// [`UnsupportedLink`]), before any MDIO transaction; and
+/// [`UnsupportedLinkError`]), before any MDIO transaction; and
 /// [`ApplySpeedError::ManagementDataIo`] from the first MDIO transaction that does not complete,
 /// after which the extended-address port is still restored.
 pub fn apply_speed(
@@ -669,11 +669,11 @@ pub fn apply_speed(
 }
 
 /// Why [`apply_speed`] did not set the transmit clock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ApplySpeedError {
     /// The link is not one the MAC runs at; nothing was sent.
-    UnsupportedLink(UnsupportedLink),
+    UnsupportedLink(UnsupportedLinkError),
     /// An MDIO transaction did not complete.
     ManagementDataIo(management_data_io::Error),
 }
@@ -1000,7 +1000,7 @@ mod tests {
             let mut bus = Untouched;
             let error = apply_speed(&mut bus, 0, &PHYSICAL_LAYER_DEVICE_SETTINGS, refused);
             assert!(
-                matches!(error, Err(ApplySpeedError::UnsupportedLink(e)) if e.link() == refused),
+                matches!(&error, Err(ApplySpeedError::UnsupportedLink(e)) if e.clone().into_inner() == refused),
                 "{error:?}"
             );
         }
