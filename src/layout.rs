@@ -1,6 +1,6 @@
 //! **Where each region of the DMA block sits**: the rings and buffers, as offsets from its start.
 //!
-//! [`DirectMemoryAccessRegionLayout`](crate::layout::DirectMemoryAccessRegionLayout) places rings of any size the caller chooses, and the free items here are its
+//! [`crate::layout::DirectMemoryAccessRegionLayout`] places rings of any size the caller chooses, and the free items here are its
 //! default, the sixty-four receive and sixteen transmit descriptors of [`RECEIVE_ENTRIES`] and
 //! [`TRANSMIT_ENTRIES`].
 
