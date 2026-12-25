@@ -7,7 +7,7 @@
 //! by [`crate::layout`]). Every sequence runs against [`Hardware`], so the host tests run them
 //! against `simulator`'s controller.
 
-use crate::link::{LinkSpeed, MacLink, UnsupportedLink};
+use crate::link::{LinkSpeed, MacLink, UnsupportedLinkError};
 use crate::management_data_io::ClockRange;
 use crate::{
     BUFFER_BYTES, DirectMemoryAccessRegion, Hardware, RECEIVE_ENTRIES,
@@ -785,13 +785,13 @@ pub(crate) const CONFIGURED_BUS_FIELDS_DO_NOT_OVERLAP: () = assert!(
 ///
 /// # Errors
 ///
-/// [`UnsupportedLink`] for a speed other than 10, 100 or 1000 Mbit/s, an unknown speed, or an
+/// [`UnsupportedLinkError`] for a speed other than 10, 100 or 1000 Mbit/s, an unknown speed, or an
 /// unknown duplex: the MAC has no setting for any of them.
 pub const fn mac_configuration(
     current: u32,
     link: Up,
     loopback: bool,
-) -> Result<u32, UnsupportedLink> {
+) -> Result<u32, UnsupportedLinkError> {
     match MacLink::from_up(link) {
         Ok(link) => Ok(mac_configuration_word(current, link, loopback)),
         Err(refused) => Err(refused),
@@ -859,12 +859,12 @@ pub(crate) const MAC_CONFIGURATION_BITS_DO_NOT_OVERLAP: () = assert!(
 ///
 /// # Errors
 ///
-/// [`UnsupportedLink`], as [`mac_configuration`] refuses it, before anything is written.
+/// [`UnsupportedLinkError`], as [`mac_configuration`] refuses it, before anything is written.
 pub fn start(
     hardware: &mut impl Hardware,
     link: Up,
     loopback: bool,
-) -> Result<(), UnsupportedLink> {
+) -> Result<(), UnsupportedLinkError> {
     let link = MacLink::from_up(link)?;
     start_at(hardware, link, loopback);
     Ok(())
@@ -1559,10 +1559,10 @@ mod tests {
             up(None, None),
         ] {
             let error = mac_configuration(0, refused, false).unwrap_err();
-            assert_eq!(error.link(), refused);
+            assert_eq!(error.into_inner(), refused);
             let mut hardware = Seeded::new(0);
             assert_eq!(
-                start(&mut hardware, refused, false).map_err(|e| e.link()),
+                start(&mut hardware, refused, false).map_err(|e| e.into_inner()),
                 Err(refused)
             );
             assert!(

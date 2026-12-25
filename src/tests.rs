@@ -1136,8 +1136,8 @@ fn another_layout_keeps_the_ring_pages_and_sizes_the_buffers() {
     assert_eq!(layout::MAXIMUM_RING_ENTRIES, 256);
 }
 
-/// A refused link says what the port runs at and what it was given, and the physical layer
-/// device's refusal gives the same message with the refusal as its source.
+/// A refused link says what the port runs at and what it was given, and `ApplySpeedError` says
+/// which step failed with the refusal or the timeout as its `source`.
 #[test]
 fn a_refused_link_says_what_it_was_given() {
     use crate::motorcomm_physical_layer_device::{ApplySpeedError, apply_speed};
@@ -1176,20 +1176,20 @@ fn a_refused_link_says_what_it_was_given() {
     )
     .unwrap_err();
     assert!(matches!(error, ApplySpeedError::UnsupportedLink(_)));
-    assert_eq!(
-        error.to_string(),
-        std::format!("{prefix}2500 Mbit/s, full duplex")
-    );
+    assert_eq!(error.to_string(), "the port cannot run at the link");
     assert_eq!(
         error.source().map(std::string::ToString::to_string),
-        Some(error.to_string())
+        Some(std::format!("{prefix}2500 Mbit/s, full duplex"))
     );
     let timeout = management_data_io::Error::Timeout {
         physical_layer_device_bus_address: 3,
         register: 0x1f,
     };
     let error = ApplySpeedError::ManagementDataIo(timeout);
-    assert_eq!(error.to_string(), timeout.to_string());
+    assert_eq!(
+        error.to_string(),
+        "an MDIO command to the physical layer device did not complete"
+    );
     assert_eq!(
         error.source().map(std::string::ToString::to_string),
         Some(timeout.to_string())

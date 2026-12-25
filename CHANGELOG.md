@@ -3,6 +3,18 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## 0.1.0-pre.8
+
+- Breaking: `link::UnsupportedLink` is now `link::UnsupportedLinkError`, and its method `link` is
+  now `into_inner`. An error type's name in this crate ends in `Error`, and `into_inner` is what the
+  crate's other errors call the method that hands a value back. The variant
+  `ApplySpeedError::UnsupportedLink` keeps its name.
+- Breaking: `UnsupportedLinkError` and `ApplySpeedError` are no longer `Copy`, because each can hold
+  a refused link.
+- `ApplySpeedError` leaves the refused link or the management data input/output (MDIO) error out of
+  its own message and returns it from `source`, under the library's error convention (decision
+  0329, rule 3).
+
 ## 0.1.0-pre.7
 
 - Breaking: the crate's own clause 22 `ManagementDataIo` trait, `physical_layer_device_id`,
