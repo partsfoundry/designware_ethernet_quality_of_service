@@ -34,7 +34,9 @@ this crate's `Cargo.toml` pins.
 ## EXAMPLES
 
 The crate is not on crates.io: its manifest sets `publish = false` until the maintainers decide the
-first release. Depend on it by git, pinned to the commit of this repository's `main` whose README
+first release. The crate has no docs.rs page yet: the `documentation` address in `Cargo.toml`
+answers 404. Until a docs.rs page exists, run `cargo doc --no-deps` from the crate root for the
+documentation. Depend on it by git, pinned to the commit of this repository's `main` whose README
 you are reading, and never to a branch. The example below also imports
 `memory_address_kinds::VirtualDeviceAddress`. That crate is not on crates.io and this crate does
 not re-export it, so a separate crate adds `memory_address_kinds` at the revision this crate's
@@ -54,14 +56,18 @@ build the example as a program, put it inside `fn main() { }`.
 them. The region's type reports the bus address the device sees it at; its `unsafe impl` is the
 one `unsafe` a caller writes, and every call into the crate is safe. Dropping the data plane stops
 the device's DMA before it releases the region. Here the region is ordinary memory at a made-up
-address and the registers only remember what the driver wrote, so nothing answers the frame:
+address and the registers only remember what the driver wrote, so nothing answers the frame. The
+`registers` module holds the register map. Its `CHANNEL_RECEIVE_DESCRIPTOR_TAIL_POINTER_REGISTER`
+and `CHANNEL_TRANSMIT_DESCRIPTOR_TAIL_POINTER_REGISTER` constants are the exported offsets the
+`Tails` implementation writes below. The fake `read` tests `0x1160`, the channel status
+register, whose constant is private to the crate:
 
 ```rust
 use std::collections::BTreeMap;
 use memory_address_kinds::VirtualDeviceAddress;
 use designware_ethernet_quality_of_service::network_interface_controller::{self as controller, BusConfiguration, Identity};
 use designware_ethernet_quality_of_service::{
-    DataPlane, DirectMemoryAccessRegion, Hardware, StationMacAddress, Tails, layout,
+    DataPlane, DirectMemoryAccessRegion, Hardware, StationMacAddress, Tails, layout, registers,
 };
 
 struct Memory(Vec<u8>);
@@ -87,8 +93,8 @@ unsafe impl DirectMemoryAccessRegion for Memory {
     }
 }
 
-/// Registers that remember what was written; the channel status register reads as every
-/// channel stopped.
+/// Registers that remember what was written; the channel status register, at `0x1160`, reads as
+/// every channel stopped.
 #[derive(Default)]
 struct Registers(BTreeMap<u32, u32>);
 impl Hardware for Registers {
@@ -105,10 +111,16 @@ impl Hardware for Registers {
 }
 impl Tails for Registers {
     fn set_receive_tail(&mut self, tail_pointer_low_bits: u32) {
-        self.write(0x1128, tail_pointer_low_bits);
+        self.write(
+            registers::CHANNEL_RECEIVE_DESCRIPTOR_TAIL_POINTER_REGISTER,
+            tail_pointer_low_bits,
+        );
     }
     fn set_transmit_tail(&mut self, tail_pointer_low_bits: u32) {
-        self.write(0x1120, tail_pointer_low_bits);
+        self.write(
+            registers::CHANNEL_TRANSMIT_DESCRIPTOR_TAIL_POINTER_REGISTER,
+            tail_pointer_low_bits,
+        );
     }
     fn barrier(&mut self) {}
 }
@@ -159,13 +171,15 @@ The proofs need Kani, which `rustup` does not install. Run `cargo install --lock
 kani-verifier --version 0.68.0`, then `cargo kani setup`. The setup step downloads a model
 checker and a pinned nightly Rust toolchain, so it needs network access. CI uses version 0.68.0,
 and another version may verify differently.
+The `cargo install` also needs a C linker (`cc`); Building and testing below names it and
+`build-essential` on Ubuntu.
 
 Run them all from the crate root with `cargo kani`, or one of them with
 `cargo kani --harness proofs::<name> --exact`, where `<name>` is a harness name from the list
 above. On a passing run, all six finish in about five seconds once the crate has compiled. The
 first `cargo install` and `cargo kani setup` take minutes.
 
-A passing run still prints alarming things. Around seventeen compiler warnings, "trailing
+A passing run still prints alarming things. Compiler warnings, "trailing
 semicolon in macro used in expression position", come from the crate's compile-time assertions
 and are harmless. Cargo also prints a warning naming the crate, "the following packages contain
 code that will be rejected by a future version of Rust". It is the future-incompatibility
@@ -174,8 +188,9 @@ summary of those same trailing-semicolon warnings, so it is harmless. Kani also 
 crate and each of its dependencies; on a later run, this crate alone. Kani itself turns on the
 `register_tool` feature these warnings point at, and passes `--force-warn unstable_features`,
 which makes the compiler report it, so they are harmless. The log lists each check, then ends
-with `VERIFICATION:- SUCCESSFUL` and
-`Complete - 6 successfully verified harnesses, 0 failures, 6 total.` Anything else is a real
+with `VERIFICATION:- SUCCESSFUL` and `Complete - 6 successfully verified harnesses, 0 failures,
+6 total.` for a run of all six harnesses. A one-harness run ends with the
+`Complete - 1 successfully verified harnesses, 0 failures, 1 total.` line. Anything else is a real
 failure.
 
 ### Running one falsification patch
@@ -236,7 +251,9 @@ installed it. No feature flag is needed for any of these commands. Beyond these,
 ## Minimum Rust version
 
 Rust 1.88. To check it, run `rustup toolchain install 1.88 --profile minimal`, then
-`cargo +1.88 build` and `cargo +1.88 test`. Both pass.
+`cargo +1.88 build` and `cargo +1.88 test`. Both pass. Both print
+``warning: constant `TRANSMIT_BUFFERS` is never used`` at `src/layout.rs:115`, which newer
+compilers do not print; the warning is harmless.
 
 ## License
 
