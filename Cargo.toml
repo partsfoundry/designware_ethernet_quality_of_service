@@ -6,6 +6,7 @@ rust-version = "1.88"
 description = "Synopsys DesignWare Ethernet QoS (versions 4.x and 5.x) controller logic and its YT8531 PHY: rings, bring-up and descriptors, proven with Kani"
 license = "(MIT OR Apache-2.0) AND ISC"
 repository = "https://github.com/partsfoundry/designware_ethernet_quality_of_service"
+# No docs.rs page exists until the crate is published; README.md says to run `cargo doc --no-deps`.
 documentation = "https://docs.rs/designware_ethernet_quality_of_service"
 readme = "README.md"
 keywords = ["no-std", "kani", "driver"]
@@ -28,6 +29,8 @@ publish = false     # held until the maintainers decide the first release
 [dependencies]
 # The type of the address the device sees: a `VirtualDeviceAddress`, so a processor address or a
 # physical one cannot stand in for it.
+# README.md's EXAMPLES dependency block repeats this rev on its memory_address_kinds line; keep
+# the two equal, or the example gets two `VirtualDeviceAddress` types.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 # The link every Ethernet driver reports: `ethernet_physical_layer_device::read_link` gives its
 # `Link`, and `start`, `mac_configuration` and `apply_speed` take its `Up`.
