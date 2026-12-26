@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.8"
+version = "0.1.0-pre.9"
 dependencies = [
  "ethernet_link_state",
  "ethernet_physical_layer_device",
@@ -14,12 +14,12 @@ dependencies = [
 [[package]]
 name = "ethernet_link_state"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
+source = "git+https://github.com/partsfoundry/ethernet_link_state?tag=v0.1.0-pre.1#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
 name = "ethernet_physical_layer_device"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=d43779e1ba9a5c2d91fb624ee869cce999e189b3#d43779e1ba9a5c2d91fb624ee869cce999e189b3"
+source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=11ede980509bc0f3c9327f87ef9edb7386b5bf76#11ede980509bc0f3c9327f87ef9edb7386b5bf76"
 dependencies = [
  "ethernet_link_state",
 ]
@@ -27,4 +27,4 @@ dependencies = [
 [[package]]
 name = "memory_address_kinds"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?tag=v0.1.0-pre.1#708ac40ed8bbff77d27d8727938f4d90e5e0404d"

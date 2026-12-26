@@ -3,6 +3,16 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## 0.1.0-pre.9
+
+- `memory_address_kinds` and `ethernet_link_state` move from commit pins to the release tag
+  `v0.1.0-pre.1`. A caller that pins either by `rev` must name the same `tag`, because Cargo reads
+  the two as different sources and the types do not match.
+- `ethernet_physical_layer_device` has no release tag and moves to commit
+  `11ede980509bc0f3c9327f87ef9edb7386b5bf76`, which pins `ethernet_link_state` by the same tag. A
+  caller that names that crate, for example to call `read_link` with `management_data_io::Bus`, must
+  pin the same commit, or the two `ManagementDataIo` traits do not match.
+
 ## 0.1.0-pre.8
 
 - Breaking: `link::UnsupportedLink` is now `link::UnsupportedLinkError`, and its method `link` is

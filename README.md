@@ -39,17 +39,18 @@ answers 404. Until a docs.rs page exists, run `cargo doc --no-deps` from the cra
 documentation. Depend on it by git, pinned to the commit of this repository's `main` whose README
 you are reading, and never to a branch. The example below also imports
 `memory_address_kinds::VirtualDeviceAddress`. That crate is not on crates.io and this crate does
-not re-export it, so a separate crate adds `memory_address_kinds` at the revision this crate's
+not re-export it, so a separate crate adds `memory_address_kinds` at the release tag this crate's
 `Cargo.toml` pins:
 
 ```toml
 [dependencies]
 designware_ethernet_quality_of_service = { git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "<full commit hash>" }
-memory_address_kinds = { git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
+memory_address_kinds = { git = "https://github.com/partsfoundry/memory_address_kinds", tag = "v0.1.0-pre.1" }
 ```
 
-The revision must match the one in `Cargo.toml` at the commit you pin: two revisions of
-`memory_address_kinds` give two `VirtualDeviceAddress` types, and the example does not compile. To
+The release tag must match the one in `Cargo.toml` at the commit you pin: another tag of
+`memory_address_kinds`, or a `rev` for the same commit, gives a second `VirtualDeviceAddress` type,
+and the example does not compile. To
 build the example as a program, put it inside `fn main() { }`.
 
 `DataPlane` owns a DMA region and the controller's DMA register page, and runs the rings over
