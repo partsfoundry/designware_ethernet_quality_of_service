@@ -22,6 +22,10 @@ updates:
         update-types:
           - "minor"
           - "patch"
+      release-tag-pins:
+        patterns:
+          - "memory_address_kinds"
+          - "ethernet_link_state"
   - package-ecosystem: github-actions
     directory: /
     schedule:
