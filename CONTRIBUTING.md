@@ -17,9 +17,17 @@ cargo test
 cargo kani
 ```
 
-The shared workflows define the rest of the gate: the
+`cargo kani` needs Kani; README.md, "Running the proofs", says how to install it.
+
+The rest of the gate includes the
 [`standalone` job](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/check.yml),
-the [hold check](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/hold.yml),
+the [`supply-chain` job](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/check.yml),
+the [`coverage` job](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/check.yml),
+the [`mutation-diff` job](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/check.yml),
+the [`miri build` job](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/check.yml),
+the [`falsify` job](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/proofs.yml),
+the cross-target `clippy` lint, the
+[hold check](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/hold.yml),
 and the [labeler](https://github.com/partsfoundry/crate-workflows/blob/main/.github/workflows/label.yml).
 The rustdoc check runs
 `RUSTDOCFLAGS='-D rustdoc::broken_intra_doc_links -D rustdoc::invalid_html_tags' cargo doc --no-deps`.
