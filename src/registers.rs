@@ -435,6 +435,7 @@ pub(crate) const CHANNEL_STATUS_REGISTER: u32 = 0x1160;
 /// **DMA debug status register 0** (`DMA_DEBUG_STATUS_0`, Linux v5.15 `dwmac4_dma.h`): the process
 /// state of each channel's two DMA machines. Zero in a field is "stopped". Field positions are
 /// `ETH_DMADSR_RPS` and `_TPS` of `STMicroelectronics`' `stm32h743xx.h`, the same controller family.
+#[doc(alias = "DMA_DEBUG_STATUS_0")]
 pub(crate) const DIRECT_MEMORY_ACCESS_DEBUG_STATUS_0_REGISTER: u32 = 0x100c;
 /// Channel 0's receive process state (`RPS0`).
 pub(crate) const DEBUG_STATUS_0_RECEIVE_PROCESS_STATE: u32 = 0xf << 8;
