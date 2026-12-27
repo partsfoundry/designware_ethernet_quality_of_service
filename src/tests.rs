@@ -652,6 +652,26 @@ fn a_device_that_does_not_stop_makes_the_drop_leak_the_region() {
     network_interface_controller.release_leaked_handles(1, 1);
 }
 
+/// A channel that stops without raising its status bit, as the JH7110's idle channels appear to,
+/// still lets a data plane start.
+#[test]
+fn a_stop_with_no_status_bit_still_starts() {
+    let mut network_interface_controller =
+        NetworkInterfaceController::new(PHYSICAL_ADDRESS, Memory::coherent(PHYSICAL_ADDRESS));
+    network_interface_controller.stop_silently();
+    let data_plane = started(&mut network_interface_controller);
+    drop(data_plane);
+    assert_eq!(network_interface_controller.region_handles(), 1);
+}
+
+/// The two process state fields sit where `stm32h743xx.h` puts them. The simulator builds its
+/// answer from the same constants, so no behavior test can see one move.
+#[test]
+fn the_debug_status_process_state_fields_are_where_the_header_puts_them() {
+    assert_eq!(registers::DEBUG_STATUS_0_RECEIVE_PROCESS_STATE, 0x0f00);
+    assert_eq!(registers::DEBUG_STATUS_0_TRANSMIT_PROCESS_STATE, 0xf000);
+}
+
 /// `stop` hands the region and the channel back with both channels stopped and the rings empty.
 #[test]
 fn stop_returns_the_region_and_channel_with_the_device_stopped() {

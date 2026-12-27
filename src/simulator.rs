@@ -242,6 +242,8 @@ struct Shared {
     barriers: usize,
     /// Clearing a start bit stops nothing: the channel never reports itself stopped.
     ignores_stop: bool,
+    /// Clearing a start bit stops the channel without raising its process-stopped bit.
+    silent_stop: bool,
     /// How many reads of the status register a stopping channel takes to report itself stopped.
     stop_reads: u32,
     /// The process-stopped bits of channels told to stop that have not yet reported it, and the
@@ -267,7 +269,39 @@ impl Shared {
                 self.stopping.1 -= 1;
             }
         }
+        if offset == registers::DIRECT_MEMORY_ACCESS_DEBUG_STATUS_0_REGISTER {
+            return self.process_state();
+        }
         self.register(offset)
+    }
+
+    /// Debug status 0: a channel's field is nonzero while it is started, while its stop is under
+    /// way, and always when the device ignores stops.
+    fn process_state(&self) -> u32 {
+        let mut state = 0;
+        for (control, start, stopped, field) in [
+            (
+                registers::CHANNEL_RECEIVE_CONTROL_REGISTER,
+                registers::CHANNEL_RECEIVE_CONTROL_START_RECEIVE,
+                registers::CHANNEL_STATUS_RECEIVE_PROCESS_STOPPED,
+                registers::DEBUG_STATUS_0_RECEIVE_PROCESS_STATE,
+            ),
+            (
+                registers::CHANNEL_TRANSMIT_CONTROL_REGISTER,
+                registers::CHANNEL_TRANSMIT_CONTROL_START_TRANSMISSION,
+                registers::CHANNEL_STATUS_TRANSMIT_PROCESS_STOPPED,
+                registers::DEBUG_STATUS_0_TRANSMIT_PROCESS_STATE,
+            ),
+        ] {
+            if self.register(control) & start != 0
+                || self.stopping.0 & stopped != 0
+                || self.ignores_stop
+            {
+                state |= field;
+            }
+        }
+        // Suspended (6) in both fields, cut to the fields that are running.
+        state & 0x6600
     }
 
     /// A register write as the DMA page answers it: the status register is write-one-to-clear,
@@ -295,6 +329,9 @@ impl Shared {
                 };
                 if self.register(offset) & start != 0 && value & start == 0 && !self.ignores_stop {
                     self.stopping = (self.stopping.0 | stopped, self.stop_reads);
+                    if self.silent_stop {
+                        self.stopping.0 = 0;
+                    }
                     self.read(registers::CHANNEL_STATUS_REGISTER);
                 }
             }
@@ -649,6 +686,11 @@ impl NetworkInterfaceController {
     #[cfg(test)]
     pub(crate) fn ignore_stops(&mut self) {
         self.shared.borrow_mut().ignores_stop = true;
+    }
+
+    /// Make a stop take effect without raising the process-stopped status bit.
+    pub(crate) fn stop_silently(&mut self) {
+        self.shared.borrow_mut().silent_stop = true;
     }
     /// A channel told to stop reports itself stopped only after `reads` reads of the status
     /// register, as a channel finishing a descriptor would.
