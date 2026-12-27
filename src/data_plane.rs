@@ -243,7 +243,18 @@ pub(crate) fn stop_channels(hardware: &mut impl Hardware, pending: u32) -> u32 {
     let wanted = newly | pending;
     let mut waited = 0;
     loop {
-        let missing = wanted & !hardware.read(registers::CHANNEL_STATUS_REGISTER);
+        // A stopped channel may not raise its status bit (inferred from a JH7110 whose channels
+        // had nothing to fetch), so a process state of zero, "stopped", counts as well.
+        let status = hardware.read(registers::CHANNEL_STATUS_REGISTER);
+        let state = hardware.read(registers::DIRECT_MEMORY_ACCESS_DEBUG_STATUS_0_REGISTER);
+        let mut stopped = status;
+        if state & registers::DEBUG_STATUS_0_RECEIVE_PROCESS_STATE == 0 {
+            stopped |= registers::CHANNEL_STATUS_RECEIVE_PROCESS_STOPPED;
+        }
+        if state & registers::DEBUG_STATUS_0_TRANSMIT_PROCESS_STATE == 0 {
+            stopped |= registers::CHANNEL_STATUS_TRANSMIT_PROCESS_STOPPED;
+        }
+        let missing = wanted & !stopped;
         if missing == 0 || waited >= STOP_LIMIT_MICROSECONDS {
             return missing;
         }
