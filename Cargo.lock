@@ -19,7 +19,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?tag=v0.1.0-pre
 [[package]]
 name = "ethernet_physical_layer_device"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=11ede980509bc0f3c9327f87ef9edb7386b5bf76#11ede980509bc0f3c9327f87ef9edb7386b5bf76"
+source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?tag=v0.1.0-pre.1#d4d4e6ecb679fae912cba9064ec79f7a84da8d53"
 dependencies = [
  "ethernet_link_state",
 ]

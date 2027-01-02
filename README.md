@@ -28,8 +28,8 @@ the functions of `network_interface_controller` and over `management_data_io::Bu
 bring-up does. `Bus` implements the `ManagementDataIo` trait of `ethernet_physical_layer_device`,
 which holds the clause 22 registers, register types, identifier, restart and link functions this
 crate uses. The crate holds no clause 22 register, bit constant or link helper of its own. This
-crate does not re-export `ethernet_physical_layer_device`, so such a board adds it at the revision
-this crate's `Cargo.toml` pins.
+crate does not re-export `ethernet_physical_layer_device`, so such a board adds it at the
+release tag this crate's `Cargo.toml` pins.
 
 ## EXAMPLES
 
