@@ -1,0 +1,4 @@
+# Shared copies this repository keeps different from the template release it pins.
+# One entry a line: <key> # <reason>, where <key> is the path or <path>:<heading> for a section.
+# The weekly shared copies check reports a copy that differs and is not listed here, and a listed copy that no longer differs.
+.github/dependabot.yml # adds the release-tag-pins group and its order note
