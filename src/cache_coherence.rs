@@ -291,7 +291,7 @@ mod tests {
             &mut network_interface_controller,
             &id,
             &BUS_CONFIGURATION,
-            PHYSICAL_ADDRESS,
+            memory_address_kinds::VirtualDeviceAddress::new(PHYSICAL_ADDRESS),
             STATION_MAC_ADDRESS,
         )
         .unwrap();
@@ -414,7 +414,7 @@ mod tests {
             &mut network_interface_controller,
             &id,
             &BUS_CONFIGURATION,
-            PHYSICAL_ADDRESS,
+            memory_address_kinds::VirtualDeviceAddress::new(PHYSICAL_ADDRESS),
             STATION_MAC_ADDRESS,
         )
         .unwrap();
@@ -452,7 +452,7 @@ mod tests {
             &mut network_interface_controller,
             &id,
             &BUS_CONFIGURATION,
-            PHYSICAL_ADDRESS,
+            memory_address_kinds::VirtualDeviceAddress::new(PHYSICAL_ADDRESS),
             STATION_MAC_ADDRESS,
         )
         .unwrap();

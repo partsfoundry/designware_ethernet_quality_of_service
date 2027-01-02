@@ -15,6 +15,7 @@ use crate::{
 };
 use ethernet_link_state::Up;
 use layout::DirectMemoryAccessRegionLayout;
+use memory_address_kinds::VirtualDeviceAddress;
 
 /// Why the controller was not brought up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -411,17 +412,21 @@ pub(crate) const TRANSMIT_QUEUE_MODE_FIELDS_DO_NOT_OVERLAP: () = assert!(
 );
 
 /// Can a controller of `direct_memory_access_physical_address_bits` address a region of `bytes` at
-/// `physical_address`, with tail pointers that only carry the low 32 bits?
+/// `bus_address`, with tail pointers that only carry the low 32 bits?
 pub(crate) const fn is_region_in_reach(
-    physical_address: u64,
+    bus_address: VirtualDeviceAddress,
     bytes: u64,
     direct_memory_access_physical_address_bits: u8,
 ) -> bool {
-    let Some(end) = physical_address.checked_add(bytes) else {
+    let Some(end) = bus_address.checked_add(bytes) else {
         return false;
     };
-    let last = end - 1;
-    last >> direct_memory_access_physical_address_bits == 0 && physical_address >> 32 == last >> 32
+    let Some(last) = end.checked_sub(1) else {
+        return false;
+    };
+    let bus_address = bus_address.get();
+    let last = last.get();
+    last >> direct_memory_access_physical_address_bits == 0 && bus_address >> 32 == last >> 32
 }
 
 /// The system bus mode: fixed burst, enhanced addressing past 32 bits, the outstanding request
@@ -486,7 +491,7 @@ fn program_channel_bursts(hardware: &mut impl Hardware, bus: &BusConfiguration) 
     );
 }
 
-/// Both descriptor rings of the region at bus address `region`, of `RECEIVE_RING_ENTRIES` and
+/// Both descriptor rings of the region at bus address `bus_address`, of `RECEIVE_RING_ENTRIES` and
 /// `TRANSMIT_RING_ENTRIES` descriptors: base, length and tail, each pointing at an empty ring.
 /// Writing a ring's base sends its channel back to the ring's first descriptor when it next starts.
 pub(crate) fn program_descriptor_rings<
@@ -494,11 +499,17 @@ pub(crate) fn program_descriptor_rings<
     const TRANSMIT_RING_ENTRIES: u16,
 >(
     hardware: &mut impl Hardware,
-    region: u64,
+    bus_address: VirtualDeviceAddress,
 ) {
     let () = DirectMemoryAccessRegionLayout::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>::RINGS_FIT_THEIR_PAGES;
-    let transmit_ring = region + layout::TRANSMIT_RING;
-    let receive_ring = region + layout::RECEIVE_RING;
+    let transmit_ring = bus_address
+        .checked_add(layout::TRANSMIT_RING)
+        .expect("the ring offset is inside the address space")
+        .get();
+    let receive_ring = bus_address
+        .checked_add(layout::RECEIVE_RING)
+        .expect("the ring offset is inside the address space")
+        .get();
     hardware.write(
         registers::CHANNEL_TRANSMIT_DESCRIPTOR_LIST_BASE_PHYSICAL_ADDRESS_HIGH_REGISTER,
         (transmit_ring >> 32) as u32,
@@ -584,7 +595,7 @@ pub fn configure(
         hardware,
         id,
         bus,
-        region.direct_memory_access_bus_address().get(),
+        region.direct_memory_access_bus_address(),
         station_mac_address,
     )
 }
@@ -634,7 +645,7 @@ pub fn configure_with_ring_entries<
         hardware,
         id,
         bus,
-        region.direct_memory_access_bus_address().get(),
+        region.direct_memory_access_bus_address(),
         station_mac_address,
     )
 }
@@ -656,11 +667,11 @@ pub(crate) fn configure_at<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_
     hardware: &mut impl Hardware,
     id: &Identity,
     bus: &BusConfiguration,
-    region_physical_address: u64,
+    region_bus_address: VirtualDeviceAddress,
     station_mac_address: StationMacAddress,
 ) -> Result<(), Error> {
     if !is_region_in_reach(
-        region_physical_address,
+        region_bus_address,
         DirectMemoryAccessRegionLayout::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>::DIRECT_MEMORY_ACCESS_REGION_BYTES,
         id.direct_memory_access_physical_address_bits(),
     ) {
@@ -674,7 +685,7 @@ pub(crate) fn configure_at<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_
     program_channel_bursts(hardware, bus);
     program_descriptor_rings::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>(
         hardware,
-        region_physical_address,
+        region_bus_address,
     );
 
     let receive_mode = receive_queue_mode(
@@ -1061,14 +1072,30 @@ mod tests {
     #[test]
     fn a_region_past_the_physical_address_width_or_across_4_gibibytes_is_refused() {
         let bytes = layout::DIRECT_MEMORY_ACCESS_REGION_BYTES;
-        assert!(is_region_in_reach(0x4000_0000, bytes, 32));
-        assert!(!is_region_in_reach(0x1_0000_0000, bytes, 32));
-        assert!(is_region_in_reach(0x1_0000_0000, bytes, 40));
+        assert!(is_region_in_reach(
+            VirtualDeviceAddress::new(0x4000_0000),
+            bytes,
+            32
+        ));
+        assert!(!is_region_in_reach(
+            VirtualDeviceAddress::new(0x1_0000_0000),
+            bytes,
+            32
+        ));
+        assert!(is_region_in_reach(
+            VirtualDeviceAddress::new(0x1_0000_0000),
+            bytes,
+            40
+        ));
         assert!(
-            !is_region_in_reach(0x1_0000_0000 - 4096, bytes, 40),
+            !is_region_in_reach(VirtualDeviceAddress::new(0x1_0000_0000 - 4096), bytes, 40),
             "straddles"
         );
-        assert!(!is_region_in_reach(u64::MAX - 10, bytes, 48));
+        assert!(!is_region_in_reach(
+            VirtualDeviceAddress::new(u64::MAX - 10),
+            bytes,
+            48
+        ));
     }
 
     #[test]
@@ -1080,7 +1107,7 @@ mod tests {
             &mut network_interface_controller,
             &id,
             &BUS_CONFIGURATION,
-            PHYSICAL_ADDRESS,
+            VirtualDeviceAddress::new(PHYSICAL_ADDRESS),
             STATION_MAC_ADDRESS,
         )
         .unwrap();
@@ -1231,7 +1258,7 @@ mod tests {
             &mut network_interface_controller,
             &id,
             &BUS_CONFIGURATION,
-            PHYSICAL_ADDRESS,
+            VirtualDeviceAddress::new(PHYSICAL_ADDRESS),
             STATION_MAC_ADDRESS,
         )
         .unwrap();
@@ -1323,7 +1350,12 @@ mod tests {
         features: [0, 5 << 6 | 5, 0, 0],
     };
 
-    fn configured(fill: u32, id: &Identity, bus: &BusConfiguration, region: u64) -> Seeded {
+    fn configured(
+        fill: u32,
+        id: &Identity,
+        bus: &BusConfiguration,
+        region: VirtualDeviceAddress,
+    ) -> Seeded {
         let mut hardware = Seeded::new(fill);
         configure_at::<RECEIVE_ENTRIES, TRANSMIT_ENTRIES>(
             &mut hardware,
@@ -1344,7 +1376,7 @@ mod tests {
     /// `0xffff` quanta.
     #[test]
     fn configure_writes_each_field_and_keeps_every_other_bit() {
-        let region = 0x1_4800_0000;
+        let region = VirtualDeviceAddress::new(0x1_4800_0000);
         let zero = configured(0, &FORTY_BIT, &BUS_CONFIGURATION, region);
         let ones = configured(u32::MAX, &FORTY_BIT, &BUS_CONFIGURATION, region);
         for (register, from_zero, from_ones) in [
@@ -1425,8 +1457,18 @@ mod tests {
     /// thresholds a 4 KiB receive queue memory gets.
     #[test]
     fn configure_masks_each_bus_field_to_its_width() {
-        let zero = configured(0, &THIRTY_TWO_BIT, &ODD, PHYSICAL_ADDRESS);
-        let ones = configured(u32::MAX, &THIRTY_TWO_BIT, &ODD, PHYSICAL_ADDRESS);
+        let zero = configured(
+            0,
+            &THIRTY_TWO_BIT,
+            &ODD,
+            VirtualDeviceAddress::new(PHYSICAL_ADDRESS),
+        );
+        let ones = configured(
+            u32::MAX,
+            &THIRTY_TWO_BIT,
+            &ODD,
+            VirtualDeviceAddress::new(PHYSICAL_ADDRESS),
+        );
         for (register, from_zero, from_ones) in [
             (
                 registers::DIRECT_MEMORY_ACCESS_SYSTEM_BUS_MODE_REGISTER,
@@ -1483,7 +1525,12 @@ mod tests {
             write_outstanding: 1,
             ..ODD
         };
-        let hardware = configured(0, &THIRTY_TWO_BIT, &bus, PHYSICAL_ADDRESS);
+        let hardware = configured(
+            0,
+            &THIRTY_TWO_BIT,
+            &bus,
+            VirtualDeviceAddress::new(PHYSICAL_ADDRESS),
+        );
         assert_eq!(
             hardware.register(registers::DIRECT_MEMORY_ACCESS_SYSTEM_BUS_MODE_REGISTER),
             0x0100_0000
@@ -1659,6 +1706,10 @@ mod tests {
     #[test]
     fn a_region_ending_at_4_gibibytes_is_in_reach() {
         let bytes = layout::DIRECT_MEMORY_ACCESS_REGION_BYTES;
-        assert!(is_region_in_reach(0x1_0000_0000 - bytes, bytes, 32));
+        assert!(is_region_in_reach(
+            VirtualDeviceAddress::new(0x1_0000_0000 - bytes),
+            bytes,
+            32
+        ));
     }
 }

@@ -10,7 +10,7 @@ descriptors.
 diff --git a/src/layout.rs b/src/layout.rs
 --- a/src/layout.rs
 +++ b/src/layout.rs
-@@ -97,7 +97,7 @@
+@@ -94,7 +94,7 @@
      }
      /// Transmit buffer `index`'s offset, reduced the same way.
      pub(crate) const fn transmit_buffer(index: u16) -> u64 {

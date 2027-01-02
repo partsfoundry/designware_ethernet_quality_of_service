@@ -401,12 +401,12 @@ fn bring_up_at<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16
     }
 
     zero::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>(port);
-    let region = port.with_region(|r, _| r.direct_memory_access_bus_address().get());
+    let region_bus_address = port.with_region(|r, _| r.direct_memory_access_bus_address());
     controller::configure_at::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>(
         port,
         &id,
         &inputs.bus_configuration,
-        region,
+        region_bus_address,
         station,
     )
     .map_err(Error::Controller)?;
@@ -530,12 +530,12 @@ fn probe<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>(
     account: &mut Account,
 ) -> Result<Verdict, Error> {
     zero::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>(port);
-    let region = port.with_region(|r, _| r.direct_memory_access_bus_address().get());
+    let region_bus_address = port.with_region(|r, _| r.direct_memory_access_bus_address());
     controller::configure_at::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>(
         port,
         id,
         &inputs.bus_configuration,
-        region,
+        region_bus_address,
         station,
     )
     .map_err(Error::Controller)?;
