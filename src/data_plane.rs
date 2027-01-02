@@ -267,10 +267,12 @@ pub(crate) fn stop_channels(hardware: &mut impl Hardware, pending: u32) -> u32 {
 /// `RECEIVE_RING_ENTRIES` and `TRANSMIT_RING_ENTRIES` descriptors?
 fn rings_are_at<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>(
     hardware: &mut impl Hardware,
-    bus_address: u64,
+    bus_address: VirtualDeviceAddress,
 ) -> bool {
-    fn base(hardware: &mut impl Hardware, high: u32, low: u32) -> u64 {
-        u64::from(hardware.read(high)) << 32 | u64::from(hardware.read(low))
+    fn base(hardware: &mut impl Hardware, high: u32, low: u32) -> VirtualDeviceAddress {
+        VirtualDeviceAddress::new(
+            u64::from(hardware.read(high)) << 32 | u64::from(hardware.read(low)),
+        )
     }
     let transmit = base(
         hardware,
@@ -282,8 +284,8 @@ fn rings_are_at<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u1
         registers::CHANNEL_RECEIVE_DESCRIPTOR_LIST_BASE_PHYSICAL_ADDRESS_HIGH_REGISTER,
         registers::CHANNEL_RECEIVE_DESCRIPTOR_LIST_BASE_PHYSICAL_ADDRESS_LOW_REGISTER,
     );
-    transmit == bus_address.wrapping_add(layout::TRANSMIT_RING)
-        && receive == bus_address.wrapping_add(layout::RECEIVE_RING)
+    Some(transmit) == bus_address.checked_add(layout::TRANSMIT_RING)
+        && Some(receive) == bus_address.checked_add(layout::RECEIVE_RING)
         && hardware.read(registers::CHANNEL_TRANSMIT_DESCRIPTOR_RING_LENGTH_IN_DESCRIPTORS_REGISTER)
             == u32::from(TRANSMIT_RING_ENTRIES) - 1
         && hardware.read(registers::CHANNEL_RECEIVE_DESCRIPTOR_RING_LENGTH_IN_DESCRIPTORS_REGISTER)
@@ -485,7 +487,7 @@ impl<
     pub fn start(&mut self) -> Result<(), StartError> {
         self.running = false;
         let (region, channel) = self.parts.as_mut().expect("parts present");
-        let bus_address = region.direct_memory_access_bus_address().get();
+        let bus_address = region.direct_memory_access_bus_address();
         if !rings_are_at::<RECEIVE_RING_ENTRIES, TRANSMIT_RING_ENTRIES>(channel, bus_address) {
             return Err(StartError::RingsElsewhere);
         }
@@ -612,7 +614,7 @@ impl<
         network_interface_controller::program_descriptor_rings::<
             RECEIVE_RING_ENTRIES,
             TRANSMIT_RING_ENTRIES,
-        >(channel, region.direct_memory_access_bus_address().get());
+        >(channel, region.direct_memory_access_bus_address());
         true
     }
 }
@@ -680,13 +682,19 @@ impl<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>
     }
 
     /// The receive tail address for a ring whose held-back slot is `slot`.
-    fn receive_tail(bus_address: u64, slot: u16) -> u32 {
-        (bus_address + Self::layout_receive_descriptor(slot)) as u32
+    fn receive_tail(bus_address: VirtualDeviceAddress, slot: u16) -> u32 {
+        bus_address
+            .checked_add(Self::layout_receive_descriptor(slot))
+            .expect("the ring offset is inside the address space")
+            .get() as u32
     }
 
     /// The transmit tail address when `next` is the next free slot.
-    fn transmit_tail(bus_address: u64, next: u16) -> u32 {
-        (bus_address + Self::layout_transmit_descriptor(next)) as u32
+    fn transmit_tail(bus_address: VirtualDeviceAddress, next: u16) -> u32 {
+        bus_address
+            .checked_add(Self::layout_transmit_descriptor(next))
+            .expect("the ring offset is inside the address space")
+            .get() as u32
     }
 
     /// **Post every receive descriptor but the last and clear the transmit ring.** The ring base,
@@ -698,7 +706,7 @@ impl<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>
         region: &mut impl DirectMemoryAccessRegion,
         tails: &mut impl Tails,
     ) {
-        let bus_address = region.direct_memory_access_bus_address().get();
+        let bus_address = region.direct_memory_access_bus_address();
         self.receive_next = 0;
         self.transmit_next = 0;
         self.transmit_clean = 0;
@@ -707,7 +715,12 @@ impl<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>
             let [words_0_and_1, words_2_and_3] = if index == RECEIVE_RING_ENTRIES - 1 {
                 [0, 0]
             } else {
-                receive_descriptor_words(bus_address + Self::layout_receive_buffer(index))
+                receive_descriptor_words(
+                    bus_address
+                        .checked_add(Self::layout_receive_buffer(index))
+                        .expect("the buffer offset is inside the address space")
+                        .get(),
+                )
             };
             region.write_u64(descriptor, words_0_and_1);
             region.write_u64(descriptor + 8, words_2_and_3);
@@ -759,10 +772,14 @@ impl<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>
             // Repost the held-back slot behind this one, then hold this one back: its descriptor
             // is the device's write-back and not owned, so leaving it as it is keeps it out of the
             // device's reach until it is reposted in turn.
-            let bus_address = region.direct_memory_access_bus_address().get();
+            let bus_address = region.direct_memory_access_bus_address();
             let behind = (self.receive_next + RECEIVE_RING_ENTRIES - 1) % RECEIVE_RING_ENTRIES;
-            let [words_0_and_1, words_2_and_3] =
-                receive_descriptor_words(bus_address + Self::layout_receive_buffer(behind));
+            let [words_0_and_1, words_2_and_3] = receive_descriptor_words(
+                bus_address
+                    .checked_add(Self::layout_receive_buffer(behind))
+                    .expect("the buffer offset is inside the address space")
+                    .get(),
+            );
             let reposted_descriptor = Self::layout_receive_descriptor(behind);
             region.write_u64(reposted_descriptor, words_0_and_1);
             region.write_u64(reposted_descriptor + 8, words_2_and_3);
@@ -798,11 +815,14 @@ impl<const RECEIVE_RING_ENTRIES: u16, const TRANSMIT_RING_ENTRIES: u16>
         if next == self.transmit_clean {
             return Err(TransmitError::Full);
         }
-        let bus_address = region.direct_memory_access_bus_address().get();
+        let bus_address = region.direct_memory_access_bus_address();
         region.write_bytes(Self::layout_transmit_buffer(self.transmit_next), frame);
         let descriptor = Self::layout_transmit_descriptor(self.transmit_next);
         let [words_0_and_1, words_2_and_3] = transmit_descriptor_words(
-            bus_address + Self::layout_transmit_buffer(self.transmit_next),
+            bus_address
+                .checked_add(Self::layout_transmit_buffer(self.transmit_next))
+                .expect("the buffer offset is inside the address space")
+                .get(),
             frame.len() as u16,
         );
         region.write_u64(descriptor, words_0_and_1);
