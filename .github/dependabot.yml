@@ -16,6 +16,16 @@ updates:
     commit-message:
       prefix: deps
     groups:
+      # `ethernet_physical_layer_device` pins `ethernet_link_state` itself, and this crate does not
+      # compile when the two name different `ethernet_link_state` sources: move to a new
+      # `ethernet_link_state` tag, and to an `ethernet_physical_layer_device` release that pins it,
+      # in one commit. Dependabot does not move a `rev` pin, so move that crate by hand while it is
+      # pinned by `rev`.
+      release-tag-pins:
+        patterns:
+          - "memory_address_kinds"
+          - "ethernet_link_state"
+          - "ethernet_physical_layer_device"
       cargo-minor-patch:
         patterns:
           - "*"
